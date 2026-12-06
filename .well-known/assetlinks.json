@@ -1,0 +1,8 @@
+[{
+      "relation": ["delegate_permission/common.handle_all_urls"],
+      "target": {
+        "namespace": "android_app",
+        "package_name": "io.github.clemstar_1.twa",
+        "sha256_cert_fingerprints": ["25:D4:5D:49:D9:78:AD:7D:FD:20:E0:3D:75:88:9A:01:D8:52:69:E1:9F:04:78:4A:80:76:8F:7F:B8:8F:CE:5F"]
+      }
+    }]
