@@ -153,18 +153,26 @@ function chemFmt(h){
  h=h.replace(/([A-Z][a-z]?|\))(\d+)(?![^<]*>)/g,'$1<sub>$2</sub>');
  h=h.replace(/\b(dm|cm|mm|m)([23])\b/g,'$1<sup>$2</sup>');
  return h.replace(/&lt;-&gt;|&lt;=&gt;/g,'⇌').replace(/-&gt;/g,'→')}
+const MATHY=/math|physic|further/i;
 function plain(p){
  let slots=[];const hold=h=>{slots.push(h);return '\u0001'+(slots.length-1)+'\u0001'};
+ const mx=rows=>hold(mathHtml('\\begin{pmatrix}'+rows.map(r=>r.split(/[,\s]+/).filter(Boolean).join('&')).join('\\\\')+'\\end{pmatrix}'));
+ if(MATHY.test(SUBJ)&&window.katex){
+  p=p.replace(/\[\s*(?:\[[^\[\]]*\]\s*,?\s*)+\]/g,m=>mx([...m.matchAll(/\[([^\[\]]*)\]/g)].map(r=>r[1])));
+  p=p.replace(/\[([^\[\]]*;[^\[\]]*)\]/g,(m,b)=>mx(b.split(';')))}
  p=p.replace(/\^\{?\\circ\}?/g,'°').replace(/\\degree/g,'°');
  p=p.replace(/\\begin\{(\w+\*?)\}[\s\S]*?\\end\{\1\}/g,m=>hold(mathHtml(m)));
  p=p.replace(/\\[a-zA-Z]+(?:\{[^{}]*\}|\[[^\]]*\])*(?:[_^](?:\{[^{}]*\}|[A-Za-z0-9]))*/g,m=>hold(mathHtml(m)));
  let h=esc(p).replace(/sqrt\(([^)]+)\)/gi,'√($1)').replace(/\bpi\b/gi,'π').replace(/\btheta\b/gi,'θ')
   .replace(/(\d)\s*(?:degrees?|deg)\s*C\b/gi,'$1°C').replace(/(\d)\s*(?:degrees?|deg)\b/gi,'$1°')
   .replace(/(\w|\))\s*\*(?!\*)\s*(\w|\()/g,'$1 × $2').replace(/(\d|\))\s+x\s+(\d|\()/g,'$1 × $2')
-  .replace(/&lt;=/g,'≤').replace(/&gt;=/g,'≥').replace(/!=/g,'≠').replace(/\+-/g,'±');
+  .replace(/&lt;=/g,'≤').replace(/&gt;=/g,'≥').replace(/!=/g,'≠').replace(/\+-/g,'±')
+  .replace(/\b(log|lg)(\d+)\(/g,'$1<sub>$2</sub>(');
  if(CHEM.test(SUBJ))h=chemFmt(h);
- h=h.replace(/([a-zA-Z0-9\)])\^(\{[^}]+\}|-?[0-9]+)/g,(m,a,b)=>a+'<sup>'+b.replace(/[{}]/g,'')+'</sup>')
+ h=h.replace(/([a-zA-Z0-9\)])\^\(([^()]*)\)/g,'$1<sup>$2</sup>')
+  .replace(/([a-zA-Z0-9\)])\^(\{[^}]+\}|-?[0-9]+)/g,(m,a,b)=>a+'<sup>'+b.replace(/[{}]/g,'')+'</sup>')
   .replace(/([a-zA-Z0-9\)])_(\{[^}]+\}|[A-Za-z0-9]+)/g,(m,a,b)=>a+'<sub>'+b.replace(/[{}]/g,'')+'</sub>');
+ if(MATHY.test(SUBJ))h=h.replace(/(\w|\)|>)\s-\s(\w|\()/g,'$1 − $2').replace(/(^|[\s(=,>])-(?=\d)/g,'$1−').replace(/(?<![\d\/.])(\d+)\/(\d+)(?![\d\/.])/g,'<sup>$1</sup>⁄<sub>$2</sub>');
  return h.replace(/\u0001(\d+)\u0001/g,(m,i)=>slots[i])}
 function rm(t){return String(t==null?'':t).split(/(\$[^\s$](?:[^$]*[^\s$])?\$)/g).map((p,i)=>i%2?mathHtml(p.slice(1,-1)):plain(p)).join('')}
 
@@ -174,8 +182,8 @@ function parseDoc(text){
  const push=()=>{if(cur&&cur.q)qs.push(cur);cur=null;field=null};
  text.replace(/\r/g,'').split('\n').forEach(raw=>{
   let line=raw.trim();if(!line)return;let m;
-  if(/^Passage:/i.test(line)){push();inPass=true;passage=line.replace(/^Passage:/i,'').trim();return}
-  if(/^End passage/i.test(line)){push();inPass=false;passage='';return}
+  if(/^(?:comprehension(?:\s+passage)?|passage(?:\s*\d+)?)\s*[:.\-]/i.test(line)){push();inPass=true;passage=line.replace(/^(?:comprehension(?:\s+passage)?|passage(?:\s*\d+)?)\s*[:.\-]/i,'').trim();return}
+  if(/^end\s+(?:of\s+)?(?:the\s+)?passage/i.test(line)){push();inPass=false;passage='';return}
   if(m=line.match(/^(\d+)[.)]\s+(.*)/)){push();cur={q:m[2],n:+m[1],opts:{A:'',B:'',C:'',D:''},ans:'',exp:'',passage:inPass?passage:''};field='q';return}
   if(cur&&(m=line.match(/^([A-D])[.)]\s+(.*)/i))){field=m[1].toUpperCase();cur.opts[field]=m[2];return}
   if(cur&&(m=line.match(/^Answer:\s*([A-D])/i))){cur.ans=m[1].toUpperCase();field=null;return}
@@ -247,6 +255,7 @@ function pick(arr,n,subj){
  shuffle(P);P.sort((a,b)=>seen.has(pk(a[0]))-seen.has(pk(b[0])));
  let cP=[],cn=0,cap=Math.floor(n*COMP_FRAC);
  P.forEach(u=>{if(cn+u.length<=cap){cP.push(u);cn+=u.length}});
+ if(!cP.length&&P.length){let u=P.reduce((a,b)=>a.length<=b.length?a:b);if(u.length<=n){cP.push(u);cn+=u.length}}
  let sg=shuffle(S).slice(0,Math.max(0,n-cn)).map(u=>u[0]);
  if(cn+sg.length<n)P.forEach(u=>{if(!cP.includes(u)&&cn+sg.length+u.length<=n){cP.push(u);cn+=u.length}});
  let ns=new Set(seen);cP.forEach(u=>ns.add(pk(u[0])));if(P.length&&P.every(u=>ns.has(pk(u[0]))))ns=new Set();
@@ -303,7 +312,8 @@ const img=q=>q.img&&/^data:image\//.test(q.img)?`<img src="${q.img}" style="max-
 const findQ=id=>(bank[$('impSubj').value]||[]).find(q=>q.id===id);
 let edId=null,edImg='';
 function renderManage(){let s=$('impSubj').value,t=$('mgSearch').value.trim().toLowerCase(),L=(bank[s]||[]).filter(q=>!t||q.q.toLowerCase().includes(t)),n=L.length;
- $('mgList').innerHTML=`<p style="font-size:13px">${n} question(s) in ${esc(s)}${n>20?' (showing first 20, use search)':''}</p>`+L.slice(0,20).map(q=>`<div style="border:1px solid #ddd;padding:8px;border-radius:10px;margin:6px 0"><div style="font-size:14px;margin-bottom:6px">${q.img?'🖼 ':''}${esc(q.q.slice(0,120))}</div><button class="btn-blue" onclick="editQ('${q.id}')">Edit</button> <button class="btn-red" onclick="delOne('${q.id}')">Delete</button></div>`).join('')}
+ let all=bank[s]||[],pq=all.filter(q=>q.passage),np=new Set(pq.map(q=>q.passage)).size;
+ $('mgList').innerHTML=`<p style="font-size:13px"><b>${all.length}</b> question(s) in ${esc(s)}: <b>${pq.length}</b> inside <b>${np}</b> passage(s). Showing ${n>20?'first 20 of ':''}${n} match(es).</p>`+L.slice(0,20).map(q=>`<div style="border:1px solid #ddd;padding:8px;border-radius:10px;margin:6px 0"><div style="font-size:14px;margin-bottom:6px">${q.img?'🖼 ':''}${q.passage?'📖 ':''}${esc(q.q.slice(0,120))}</div><button class="btn-blue" onclick="editQ('${q.id}')">Edit</button> <button class="btn-red" onclick="delOne('${q.id}')">Delete</button></div>`).join('')}
 function editQ(id){let q=findQ(id);if(!q)return;edId=id;edImg=q.img||'';
  let f=(i,l,v,ta)=>`<label>${l}</label>${ta?`<textarea id="${i}" style="min-height:70px">${esc(v)}</textarea>`:`<input id="${i}" value="${esc(v)}">`}`;
  $('editor').innerHTML='<div style="border:2px solid #1a3a5f;padding:10px;border-radius:10px">'+f('eQ','Question',q.q,1)+['A','B','C','D'].map(k=>f('e'+k,'Option '+k,q.opts[k])).join('')+`<label>Answer</label><select id="eAns">${['A','B','C','D'].map(k=>`<option${q.ans===k?' selected':''}>${k}</option>`).join('')}</select>`+f('eExp','Explanation',q.exp||'',1)+f('ePas','Passage',q.passage||'',1)+`<label>Image (diagram, graph, figure)</label><input type="file" id="eImg" accept="image/*" onchange="pickImg(this)"><div id="eImgView">${img({img:edImg})}</div><button class="btn-gray" onclick="edImg='';$('eImgView').innerHTML=''">Remove image</button><div class="flex" style="margin-top:8px"><button class="btn-green" style="flex:1" onclick="saveEdit()">Save changes</button><button class="btn-gray" style="flex:1" onclick="$('editor').classList.add('hidden')">Cancel</button></div></div>`;
