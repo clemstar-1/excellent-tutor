@@ -26,12 +26,13 @@ textarea{min-height:200px}button{padding:12px 16px;border:0;border-radius:10px;c
 .banner{background:linear-gradient(135deg,#1a3a5f,#0a7a4d);color:#fff;padding:14px;border-radius:12px;text-align:center;margin-bottom:12px}
 .warn{background:#fff1f0;color:#b42318;padding:8px;border-radius:8px;font-size:13px;margin:6px 0}
 </style></head><body>
-<header><span style="font-size:24px;cursor:pointer" onclick="goHome()">☰</span><b>Excellent Tutor - UTME CBT</b><span id="timer" class="pill">00:00:00</span></header>
+<header><span style="font-size:24px;cursor:pointer" onclick="goHome()">☰</span><b>Excellent Tutor - UTME CBT</b><button id="exitBtn" class="btn-red hidden" style="padding:6px 12px" onclick="leaveExam()">✕ Exit</button><span id="timer" class="pill">00:00:00</span></header>
 
 <div id="home" class="card">
 <div class="logo-box"><div class="logo-circle">🎓</div><h2 style="margin:0">EXCELLENT TUTOR</h2><p style="margin:2px 0;color:#0a7a4d;font-weight:700">UTME CBT • EXAM CBT</p><p style="margin:0;font-size:13px;color:#666">Offline Practice</p></div>
 <p id="roleTag" style="text-align:center;font-weight:700;margin:4px"></p><div class="banner"><b>💻 UTME Practice</b><br><small>English (60) + 3 subjects (40 each) • 180 Questions • 2 Hours</small></div>
 <button id="resumeBtn" class="btn-red hidden" style="width:100%;margin-bottom:10px" onclick="resumeExam()">Resume unfinished exam ▶</button>
+<button id="discardBtn" class="btn-gray hidden" style="width:100%;margin-bottom:10px" onclick="discardExam()">Discard unfinished exam</button>
 <label>Full Name</label><input id="stuName" placeholder="e.g. Achugbue Bernadette Chioma">
 <label>JAMB Reg No (optional)</label><input id="stuReg" placeholder="e.g. 202612345678AB">
 <p><b>Choose 3 subjects</b> (English is added automatically):</p><div id="subjList" class="flex"></div>
@@ -102,7 +103,7 @@ try{JSON.parse(localStorage.getItem('utme_subjects')||'[]').forEach(s=>{if(!subj
 let bank={},db=null,parsed=[],current=[],idx=0,answers={},marked=new Set(),timerInt=null,endAt=0,examMode='utme',examActive=false,lastAns=0,sel=new Set(),planOrder=[];
 
 /* ---------- storage: one record per subject ---------- */
-const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+let _ut=0,_us=0;const uid=()=>{let t=Date.now();if(t===_ut)_us++;else{_ut=t;_us=0}return t.toString(36)+_us.toString(36).padStart(3,'0')+Math.random().toString(36).slice(2,5)};
 const dbReady=new Promise(res=>{
  let req;try{req=indexedDB.open('UTME_BANK_V2',1)}catch(e){return fallback()}
  req.onupgradeneeded=e=>{try{e.target.result.createObjectStore('subjects')}catch(x){}};
@@ -138,13 +139,33 @@ function addSubject(){let v=$('newSubj').value.trim();if(!v)return alert('Type a
  if(!subjects.some(s=>s.toLowerCase()===v.toLowerCase()))subjects.push(v);
  try{localStorage.setItem('utme_subjects',JSON.stringify(subjects.filter(s=>!BASE.includes(s))))}catch(e){}
  $('newSubj').value='';renderSubjects()}
-function show(id){if(id==='admin'&&!isAdmin)return adminEntry();['home','admin','exam','result','review','hist','login','pay'].forEach(x=>$(x).classList.add('hidden'));$(id).classList.remove('hidden');if(id==='home')checkResume();if(id==='hist')renderHist();if(id==='pay')renderPay();if(id==='admin'){renderManage();renderCodes();fillPay();$('revChk').checked=localStorage.getItem('utme_rev')!=='0'}}
+function show(id){if(id==='admin'&&!isAdmin)return adminEntry();['home','admin','exam','result','review','hist','login','pay'].forEach(x=>$(x).classList.add('hidden'));$(id).classList.remove('hidden');$('exitBtn').classList.toggle('hidden',id!=='exam');if(id==='home')checkResume();if(id==='hist')renderHist();if(id==='pay')renderPay();if(id==='admin'){renderManage();renderCodes();fillPay();$('revChk').checked=localStorage.getItem('utme_rev')!=='0'}}
 function goHome(){if(examActive&&!confirm('Leave the exam screen? Your progress is saved and the timer keeps running. You can resume from Home.'))return;show('home')}
 
 /* ---------- math + safe text ---------- */
 function mathHtml(l){if(window.katex){try{return katex.renderToString(l,{throwOnError:false})}catch(e){}}return esc(l)}
-function plain(p){return esc(p).replace(/sqrt\(([^)]+)\)/gi,'√($1)').replace(/\bpi\b/gi,'π').replace(/\btheta\b/gi,'θ')
- .replace(/([a-zA-Z0-9\)])\^(\{[^}]+\}|-?[0-9]+)/g,(m,a,b)=>a+'<sup>'+b.replace(/[{}]/g,'')+'</sup>')}
+let SUBJ='';
+const CHEM=/chem|biolog/i;
+function chemFmt(h){
+ h=h.replace(/([A-Za-z0-9\)])\^(\d*[+-])(?![\w])/g,'$1<sup>$2</sup>');
+ h=h.replace(/(^|[^A-Za-z0-9])([A-Z][a-z]?)(\d?[+-])(?![\w+-])/g,(m,a,e,c)=>a+e+'<sup>'+c+'</sup>');
+ h=h.replace(/(^|[^A-Za-z0-9])((?:[A-Z][a-z]?\d*){2,})([+-])(?![\w+-])/g,(m,a,f,c)=>a+f+'<sup>'+c+'</sup>');
+ h=h.replace(/([A-Z][a-z]?|\))(\d+)(?![^<]*>)/g,'$1<sub>$2</sub>');
+ h=h.replace(/\b(dm|cm|mm|m)([23])\b/g,'$1<sup>$2</sup>');
+ return h.replace(/&lt;-&gt;|&lt;=&gt;/g,'⇌').replace(/-&gt;/g,'→')}
+function plain(p){
+ let slots=[];const hold=h=>{slots.push(h);return '\u0001'+(slots.length-1)+'\u0001'};
+ p=p.replace(/\^\{?\\circ\}?/g,'°').replace(/\\degree/g,'°');
+ p=p.replace(/\\begin\{(\w+\*?)\}[\s\S]*?\\end\{\1\}/g,m=>hold(mathHtml(m)));
+ p=p.replace(/\\[a-zA-Z]+(?:\{[^{}]*\}|\[[^\]]*\])*(?:[_^](?:\{[^{}]*\}|[A-Za-z0-9]))*/g,m=>hold(mathHtml(m)));
+ let h=esc(p).replace(/sqrt\(([^)]+)\)/gi,'√($1)').replace(/\bpi\b/gi,'π').replace(/\btheta\b/gi,'θ')
+  .replace(/(\d)\s*(?:degrees?|deg)\s*C\b/gi,'$1°C').replace(/(\d)\s*(?:degrees?|deg)\b/gi,'$1°')
+  .replace(/(\w|\))\s*\*(?!\*)\s*(\w|\()/g,'$1 × $2').replace(/(\d|\))\s+x\s+(\d|\()/g,'$1 × $2')
+  .replace(/&lt;=/g,'≤').replace(/&gt;=/g,'≥').replace(/!=/g,'≠').replace(/\+-/g,'±');
+ if(CHEM.test(SUBJ))h=chemFmt(h);
+ h=h.replace(/([a-zA-Z0-9\)])\^(\{[^}]+\}|-?[0-9]+)/g,(m,a,b)=>a+'<sup>'+b.replace(/[{}]/g,'')+'</sup>')
+  .replace(/([a-zA-Z0-9\)])_(\{[^}]+\}|[A-Za-z0-9]+)/g,(m,a,b)=>a+'<sub>'+b.replace(/[{}]/g,'')+'</sub>');
+ return h.replace(/\u0001(\d+)\u0001/g,(m,i)=>slots[i])}
 function rm(t){return String(t==null?'':t).split(/(\$[^\s$](?:[^$]*[^\s$])?\$)/g).map((p,i)=>i%2?mathHtml(p.slice(1,-1)):plain(p)).join('')}
 
 /* ---------- parsers ---------- */
@@ -155,7 +176,7 @@ function parseDoc(text){
   let line=raw.trim();if(!line)return;let m;
   if(/^Passage:/i.test(line)){push();inPass=true;passage=line.replace(/^Passage:/i,'').trim();return}
   if(/^End passage/i.test(line)){push();inPass=false;passage='';return}
-  if(m=line.match(/^(\d+)[.)]\s+(.*)/)){push();cur={q:m[2],opts:{A:'',B:'',C:'',D:''},ans:'',exp:'',passage:inPass?passage:''};field='q';return}
+  if(m=line.match(/^(\d+)[.)]\s+(.*)/)){push();cur={q:m[2],n:+m[1],opts:{A:'',B:'',C:'',D:''},ans:'',exp:'',passage:inPass?passage:''};field='q';return}
   if(cur&&(m=line.match(/^([A-D])[.)]\s+(.*)/i))){field=m[1].toUpperCase();cur.opts[field]=m[2];return}
   if(cur&&(m=line.match(/^Answer:\s*([A-D])/i))){cur.ans=m[1].toUpperCase();field=null;return}
   if(cur&&(m=line.match(/^Explanation:\s*(.*)/i))){cur.exp=m[1];field='exp';return}
@@ -176,7 +197,7 @@ function parseCSV(text){
 const valid=q=>q.q&&['A','B','C','D'].every(k=>q.opts[k]&&q.opts[k].trim())&&/^[A-D]$/.test(q.ans);
 const qkey=q=>(q.q+'|'+['A','B','C','D'].map(k=>q.opts[k]).join('|')).toLowerCase();
 
-function showPreview(){
+function showPreview(){SUBJ=$('impSubj').value;
  let ok=parsed.filter(valid),bad=parsed.map((q,i)=>valid(q)?null:i+1).filter(Boolean);
  let h=`<h3>${parsed.length} found, ${ok.length} valid</h3>`;
  if(bad.length)h+=`<div class="warn">Skipped (missing question, an option, or a valid A-D answer): #${bad.slice(0,20).join(', ')}${bad.length>20?'...':''}</div>`;
@@ -220,6 +241,7 @@ const pk=q=>(q.passage||'').slice(0,80);
 function pick(arr,n,subj){
  let P=[],S=[],map={};
  arr.forEach(q=>{if(q.passage){if(!map[q.passage]){map[q.passage]=[];P.push(map[q.passage])}map[q.passage].push(q)}else S.push([q])});
+ P.forEach(u=>u.sort((a,b)=>(a.n==null?1e9:a.n)-(b.n==null?1e9:b.n)));
  if(subj!=='English'){let out=[];shuffle(P.concat(S)).forEach(u=>{if(out.length+u.length<=n)out=out.concat(u)});return out}
  let seen;try{seen=new Set(JSON.parse(localStorage.getItem('utme_seenP')||'[]'))}catch(e){seen=new Set()}
  shuffle(P);P.sort((a,b)=>seen.has(pk(a[0]))-seen.has(pk(b[0])));
@@ -242,13 +264,13 @@ function startExam(){let o=[...sel];if(o.length!==3)return alert('Choose exactly
  begin([['English',60],...o.map(s=>[s,40])],7200,'utme')}
 function practiceMode(){let o=[...sel];if(!o.length)o=['English'];begin(o.map(s=>[s,20]),900*o.length,'practice')}
 function saveSession(){try{localStorage.setItem('utme_sess',JSON.stringify({ids:current.map(q=>[q.subject,q.id]),answers,marked:[...marked],idx,endAt,examMode,name:$('stuName').value,reg:$('stuReg').value}))}catch(e){}}
-function checkResume(){let has=false;try{has=!!localStorage.getItem('utme_sess')}catch(e){}$('resumeBtn').classList.toggle('hidden',!has)}
+function checkResume(){let has=false;try{has=!!localStorage.getItem('utme_sess')}catch(e){}$('resumeBtn').classList.toggle('hidden',!has);$('discardBtn').classList.toggle('hidden',!has)}
 function resumeExam(){if(!isAdmin){let r=licenseState();if(!r.ok)return alert(r.msg)}try{let s=JSON.parse(localStorage.getItem('utme_sess'));current=s.ids?s.ids.map(([sub,id])=>{let q=(bank[sub]||[]).find(x=>x.id===id);return q&&{...q,subject:sub}}).filter(Boolean):s.current;if(s.ids&&current.length!==s.ids.length){alert('Some questions in this exam were deleted, so it cannot be resumed.');localStorage.removeItem('utme_sess');return checkResume()}answers=s.answers;marked=new Set(s.marked);idx=s.idx;endAt=s.endAt;examMode=s.examMode;$('stuName').value=s.name||'';$('stuReg').value=s.reg||'';examActive=true;show('exam');startTimer();renderQ()}catch(e){alert('Could not resume.');localStorage.removeItem('utme_sess');checkResume()}}
 function startTimer(){clearInterval(timerInt);tick();timerInt=setInterval(tick,1000)}
 function tick(){let t=Math.max(0,Math.round((endAt-Date.now())/1000)),p=n=>String(n).padStart(2,'0');
  $('timer').textContent=`${p(Math.floor(t/3600))}:${p(Math.floor(t%3600/60))}:${p(t%60)}`;if(t<=0)finish()}
 function renderQ(){
- let q=current[idx];$('qTitle').textContent=`Q ${idx+1} / ${current.length} - ${q.subject}`;
+ let q=current[idx];SUBJ=q.subject;$('qTitle').textContent=`Q ${idx+1} / ${current.length} - ${q.subject}`;
  $('passageBox').innerHTML=q.passage?`<div class="passage">${esc(q.passage)}</div>`:'';
  $('qText').innerHTML=rm(q.q)+img(q);
  let o=$('opts');o.innerHTML='';
@@ -258,6 +280,8 @@ function renderQ(){
  $('subTabs').querySelectorAll('.tab').forEach(t=>t.onclick=()=>{idx=current.findIndex(x=>x.subject===t.dataset.s);saveSession();renderQ()});
  let pal=$('palette');pal.innerHTML='';
  current.forEach((_,i)=>{let d=document.createElement('div');d.textContent=i+1;d.className=(answers[i]?'done ':'')+(marked.has(i)?'mk ':'')+(i===idx?'cur':'');d.onclick=()=>{idx=i;saveSession();renderQ()};pal.appendChild(d)})}
+function leaveExam(){if(confirm('Exit the exam now?\n\nOK = leave. Your answers are saved and you can resume from Home while time remains.\nCancel = stay in the exam.'))show('home')}
+function discardExam(){if(confirm('Discard your unfinished exam? Your answers will be lost.')){try{localStorage.removeItem('utme_sess')}catch(e){}examActive=false;clearInterval(timerInt);$('timer').textContent='00:00:00';checkResume()}}
 function nextQ(){if(idx<current.length-1){idx++;saveSession();renderQ()}}
 function prevQ(){if(idx>0){idx--;saveSession();renderQ()}}
 function markQ(){marked.has(idx)?marked.delete(idx):marked.add(idx);saveSession();renderQ()}
@@ -271,7 +295,7 @@ function finish(){
  if(examMode==='utme')out+=`<p>Total UTME /400: <b>${sum}</b></p>`;
  saveHist(total,sum,by);$('resBody').innerHTML=out;show('result')}
 function showReview(){if(!isAdmin&&localStorage.getItem('utme_rev')==='0')return alert('Answer review is turned off by your tutor.');let h='';
- current.forEach((q,i)=>{h+=`<div style="border:1px solid #ddd;padding:10px;border-radius:10px;margin:8px 0">${q.passage?`<div class="passage">${esc(q.passage)}</div>`:''}<b>${i+1}. [${esc(q.subject)}] ${rm(q.q)}</b>${img(q)}<br>${['A','B','C','D'].map(k=>`${k}. ${rm(q.opts[k])} ${q.ans===k?'✅':''} ${answers[i]===k?(k===q.ans?'← Your answer':'❌ Your answer'):''}`).join('<br>')}${answers[i]?'':'<br><span style="color:#b42318">Not answered</span>'}<br><i>${rm(q.exp||'')}</i></div>`});
+ current.forEach((q,i)=>{SUBJ=q.subject;h+=`<div style="border:1px solid #ddd;padding:10px;border-radius:10px;margin:8px 0">${q.passage?`<div class="passage">${esc(q.passage)}</div>`:''}<b>${i+1}. [${esc(q.subject)}] ${rm(q.q)}</b>${img(q)}<br>${['A','B','C','D'].map(k=>`${k}. ${rm(q.opts[k])} ${q.ans===k?'✅':''} ${answers[i]===k?(k===q.ans?'← Your answer':'❌ Your answer'):''}`).join('<br>')}${answers[i]?'':'<br><span style="color:#b42318">Not answered</span>'}<br><i>${rm(q.exp||'')}</i></div>`});
  $('revBody').innerHTML=h;show('review')}
 
 /* ---------- images, manage/edit, history ---------- */
