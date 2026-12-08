@@ -394,7 +394,7 @@ async function packKey(pw,salt){let k=await crypto.subtle.importKey('raw',new Te
 $('packInp').addEventListener('change',async e=>{let f=e.target.files[0];e.target.value='';if(!f)return;
  try{let o=JSON.parse(await f.text());if(!(o.v===1||o.v===2)||!o.d)throw 0;
   if(!(window.crypto&&crypto.subtle))return alert('Encryption is not available here. Open the app in Chrome.');
-  let pw=prompt('Enter the pack code from your tutor:');if(!pw)return;let b;try{b=await decryptPack(o,pw)}catch(x){return alert('Wrong access code.')}let t=0;localStorage.setItem('utme_exp',b._exp||'');
+  let pw=await ask('Enter your access code');if(!pw)return;let b;try{b=await decryptPack(o,pw)}catch(x){return alert('Wrong access code.')}let t=0;localStorage.setItem('utme_exp',b._exp||'');
   for(let sj in b){if(!Array.isArray(b[sj]))continue;if(!subjects.includes(sj))subjects.push(sj);t+=addUnique(sj,b[sj])}
   saveSubjects();renderSubjects();alert(`Pack loaded: ${t} new questions added.`)}
  catch(x){alert('That is not a valid exam pack.')}});
@@ -406,7 +406,7 @@ function syncPack(b){localStorage.setItem('utme_exp',b._exp||'');localStorage.se
   bank[sj]=b[sj].filter(valid).map(q=>({...q,id:q.id||uid()}));if(q0(bank[sj]))putMany(sj,bank[sj])}
  saveSubjects();renderSubjects()}
 const q0=a=>a.length>0;
-async function connectPack(){let u=(prompt("Paste the pack link your tutor gave you:")||'').trim();if(!u)return;let c=prompt('Enter the pack code:');if(!c)return;
+async function connectPack(){let u=(await ask('Paste the pack link your tutor gave you','https://...')||'').trim();if(!u)return;let c=await ask('Enter your access code');if(!c)return;
  try{syncPack(await fetchPack(u,c));localStorage.setItem('utme_link',JSON.stringify({u,c}));alert('Connected. Questions update automatically whenever you open the app with internet.')}
  catch(e){alert('Could not connect. Check the link, the code and your internet.')}}
 async function autoSync(){if(localStorage.getItem('utme_adm')||!navigator.onLine)return false;
@@ -426,7 +426,7 @@ async function discoverPack(){
  if(!/^https?:/.test(location.protocol)||localStorage.getItem('utme_adm')||localStorage.getItem('utme_link')||!navigator.onLine)return false;
  try{let u=new URL('exam-pack.utme',location.href).href,r=await fetch(u+'?t='+Date.now());if(!r.ok)return false;
   let o=await r.json();if(o.v!==1&&o.v!==2)return false;
-  let c=prompt('Welcome! Enter your access code to load your questions:');if(!c)return false;
+  let seen=false;try{seen=sessionStorage.getItem('utme_asked')}catch(e){}if(seen)return false;try{sessionStorage.setItem('utme_asked','1')}catch(e){}let c=await ask('Welcome! Enter your access code to load your questions. Tap Cancel to try the free demo.');if(!c)return false;
   syncPack(await fetchPack(u,c));localStorage.setItem('utme_link',JSON.stringify({u,c}));localStorage.setItem('utme_lastsync',Date.now());
   alert('Questions loaded. They update automatically whenever you open the app with internet.');return true}
  catch(e){alert('Wrong class code or no connection. Tap "Connect" to try again.');return false}}
@@ -445,7 +445,7 @@ function renderPay(){let p=getPay(),nm=$('stuName').value.trim()||'a student',wa
  $('payBody').innerHTML=no?`<p style="font-size:18px"><b>${esc(p.price)}</b></p><p>Bank: <b>${esc(p.bank)}</b><br>Account name: <b>${esc(p.name)}</b><br>Account number: <b style="font-size:20px">${esc(p.no)}</b></p><ol style="padding-left:18px"><li>Transfer the amount to the account above.</li><li>Take a screenshot of your payment.</li><li>Send the screenshot on WhatsApp. You will receive your access code.</li><li>Come back here and tap "Connect" (first time) or "Enter new monthly code".</li></ol>${wa?`<a href="https://wa.me/${wa}?text=${msg}" target="_blank" rel="noopener" style="display:block;text-align:center;padding:12px;border-radius:10px;background:#0a7a4d;color:#fff;font-weight:700;text-decoration:none">Send screenshot on WhatsApp</a>`:''}<button class="btn-gray" style="width:100%;margin-top:8px" onclick="navigator.clipboard&&navigator.clipboard.writeText('${no}');alert('Account number copied')">Copy account number</button>`:'<p>Payment details have not been set yet. Ask your tutor.</p>'}
 async function newCode(){let l=null;try{l=JSON.parse(localStorage.getItem('utme_link')||'null')}catch(e){}
  if(!l)return alert('Tap "Connect" first.');if(!navigator.onLine)return alert('Turn on internet first.');
- let c=prompt('Enter the new access code from WhatsApp:');if(!c)return;
+ let c=await ask('Enter the new access code from WhatsApp');if(!c)return;
  try{syncPack(await fetchPack(l.u,c));localStorage.setItem('utme_link',JSON.stringify({u:l.u,c}));localStorage.setItem('utme_lastsync',Date.now());renderSync();alert('Access renewed.')}
  catch(e){alert('Wrong code or no connection.')}}
 
@@ -519,6 +519,13 @@ function exportDemo(){if(!isAdmin)return;let out={},t=0;
  let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(out)],{type:'application/json'}));a.download='demo-pack.json';a.click();
  alert('Demo exported ('+t+' questions). Upload demo-pack.json to your host next to index.html. It is public, so anyone can try it without paying.')}
 
+/* ---------- in-page input box (works where the phone's built-in pop-ups do not) ---------- */
+function ask(title,ph){return new Promise(res=>{let d=document.createElement('div');
+ d.style.cssText='position:fixed;left:0;top:0;right:0;bottom:0;background:rgba(0,0,0,.6);z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px';
+ d.innerHTML='<div style="background:#fff;border-radius:14px;padding:16px;width:100%;max-width:380px"><b>'+esc(title)+'</b><input id="askIn" placeholder="'+esc(ph||'')+'" autocomplete="off"><div class="flex"><button class="btn-green" style="flex:1" id="askOk">OK</button><button class="btn-gray" style="flex:1" id="askNo">Cancel</button></div></div>';
+ document.body.appendChild(d);let i=d.querySelector('#askIn');setTimeout(()=>i.focus(),50);
+ const done=v=>{d.remove();res(v)};d.querySelector('#askOk').onclick=()=>done(i.value.trim()||null);d.querySelector('#askNo').onclick=()=>done(null);i.onkeydown=e=>{if(e.key==='Enter')done(i.value.trim()||null)}})}
+
 /* ---------- calculator (degrees, no eval) ---------- */
 const D=Math.PI/180,F={sin:x=>Math.sin(x*D),cos:x=>Math.cos(x*D),tan:x=>Math.tan(x*D),asin:x=>Math.asin(x)/D,acos:x=>Math.acos(x)/D,atan:x=>Math.atan(x)/D,log:Math.log10,ln:Math.log,sqrt:Math.sqrt,PI:Math.PI};
 function calcEval(s){
@@ -539,5 +546,5 @@ function calcPress(b){let d=$('calcDisp');
  d.value+=FN.includes(b)?b+'(':b}
 function toggleCalc(){let c=$('calc');c.style.display=c.style.display==='block'?'none':'block'}
 
-applyRole();renderSubjects();dbReady.then(async()=>{renderCounts();checkResume();await libs();offStatus();loadPayCfg();if(!(await autoSync()))await discoverPack();renderSync();if(!$('exam').classList.contains('hidden'))renderQ()});
+applyRole();renderSubjects();dbReady.then(async()=>{renderCounts();checkResume();await libs();offStatus();loadPayCfg();if(!(await autoSync()))discoverPack().then(()=>{renderSync();try{renderPay()}catch(e){}});renderSync();if(!$('exam').classList.contains('hidden'))renderQ()});
 </script></body></html>
