@@ -182,7 +182,7 @@ function plain(p){
  h=h.replace(/([a-zA-Z0-9\)])\^\(([^()]*)\)/g,'$1<sup>$2</sup>')
   .replace(/([a-zA-Z0-9\)])\^(\{[^}]+\}|-?[0-9]+)/g,(m,a,b)=>a+'<sup>'+b.replace(/[{}]/g,'')+'</sup>')
   .replace(/([a-zA-Z0-9\)])_(\{[^}]+\}|[A-Za-z0-9]+)/g,(m,a,b)=>a+'<sub>'+b.replace(/[{}]/g,'')+'</sub>');
- if(MATHY.test(SUBJ))h=h.replace(/(\w|\)|>)\s-\s(\w|\()/g,'$1 − $2').replace(/(^|[\s(=,>])-(?=\d)/g,'$1−').replace(/(?<![\d\/.])(\d+)\/(\d+)(?![\d\/.])/g,'<sup>$1</sup>⁄<sub>$2</sub>');
+ if(MATHY.test(SUBJ))h=h.replace(/(\w|\)|>)\s-\s(\w|\()/g,'$1 − $2').replace(/(^|[\s(=,>])-(?=\d)/g,'$1−').replace(/(^|[^\d\/.])(\d+)\/(\d+)(?![\d\/.])/g,'$1<sup>$2</sup>⁄<sub>$3</sub>');
  return h.replace(/\u0001(\d+)\u0001/g,(m,i)=>slots[i])}
 function rm(t){return String(t==null?'':t).split(/(\$[^\s$](?:[^$]*[^\s$])?\$)/g).map((p,i)=>i%2?mathHtml(p.slice(1,-1)):plain(p)).join('')}
 
