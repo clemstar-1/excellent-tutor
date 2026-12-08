@@ -42,6 +42,7 @@ textarea{min-height:200px}button{padding:12px 16px;border:0;border-radius:10px;c
 <div class="adm hidden" style="margin-top:10px"><input id="newSubj" placeholder="Add new subject e.g. Commerce / French"><button class="btn-blue" onclick="addSubject()">+ Add Subject</button></div>
 <p id="counts"></p><p id="offState" style="font-size:12px"></p><p id="syncState" class="stu" style="font-size:13px;background:#eef;padding:8px;border-radius:8px"></p><button class="btn-blue stu" style="width:100%;margin-bottom:8px" onclick="manualSync()">🔄 Check for new questions now</button>
 <button class="btn-green" id="startBtn" onclick="startExam()">Start UTME Exam ▶</button>
+<button class="btn-gray stu" style="width:100%;margin-top:8px;border:2px dashed #0a7a4d" onclick="openDemo()">🎁 Try Free Demo (5 questions per subject)</button>
 <button class="btn-gray" style="width:100%;margin-top:8px" id="admBtn" onclick="show('admin')">🔒 Admin Login</button>
 
 <button class="btn-gray adm hidden" style="width:100%;margin-top:8px" onclick="exportBank()">Export Backup (JSON)</button>
@@ -75,6 +76,7 @@ textarea{min-height:200px}button{padding:12px 16px;border:0;border-radius:10px;c
 <p style="font-size:12px;color:#555">After you generate, renew or revoke a code, tap Export Student Pack and upload exam-pack.utme to your host. Changes reach students when they next open the app with internet.</p>
 <h3>Student access</h3>
 <button class="btn-blue" style="width:100%" onclick="exportPack()">Export Student Pack (encrypted .utme)</button>
+<button class="btn-gray" style="width:100%;margin-top:8px" onclick="exportDemo()">Export Free Demo (5 per subject, public)</button>
 <label style="display:flex;gap:8px;align-items:center;margin-top:8px"><input type="checkbox" id="revChk" style="width:auto" onchange="localStorage.setItem('utme_rev',this.checked?'1':'0')"> Let students review answers after exam</label>
 <h3>Manage questions (selected subject)</h3><input id="mgSearch" placeholder="Search question text..." oninput="renderManage()"><div id="mgList"></div><div id="editor" class="hidden"></div>
 <button class="btn-gray" style="width:100%;margin-top:8px" onclick="show('home')">Back Home</button>
@@ -94,6 +96,11 @@ textarea{min-height:200px}button{padding:12px 16px;border:0;border-radius:10px;c
 
 <div id="pay" class="card hidden"><h2>💳 Subscribe</h2><div id="payBody"></div><button class="btn-gray" style="width:100%;margin-top:8px" onclick="show('home')">Back Home</button></div>
 <div id="login" class="card hidden"><h2 id="loginT">Admin Login</h2><input id="admPw" type="password" placeholder="Password"><input id="admPw2" type="password" placeholder="Confirm password" class="hidden"><button class="btn-green" onclick="doLogin()">Continue</button><button class="btn-gray" style="width:100%;margin-top:8px" onclick="show('home')">Cancel</button></div>
+<div id="demo" class="card hidden"><h2>🎁 Free Demo</h2><p style="font-size:14px">Try up to 5 questions in each subject. No payment needed.</p>
+<div class="flex" id="dmMode" style="margin-bottom:10px"><span class="subj on" data-m="jamb" onclick="dmSet('jamb')">📝 JAMB Format</span><span class="subj" data-m="single" onclick="dmSet('single')">🎯 Single Subject</span></div>
+<p id="dmHint"></p><div id="dmSubj" class="flex"></div>
+<button class="btn-green" style="margin-top:12px" onclick="startDemo()">Start Demo ▶</button>
+<button class="btn-gray" style="width:100%;margin-top:8px" onclick="show('home')">Back</button></div>
 <div id="hist" class="card hidden"><h2>Score History</h2><div id="histBody"></div><button class="btn-gray" onclick="show('home')">Home</button> <button class="btn-red adm hidden" onclick="clearHist()">Clear</button></div>
 <div id="calc"><b>Scientific Calculator</b> <span style="float:right;cursor:pointer" onclick="toggleCalc()">✕</span><input id="calcDisp" readonly><div class="cgrid" id="calcBtns"></div><p style="font-size:11px">sin/cos/tan in degrees. Ans = last answer.</p></div>
 
@@ -142,7 +149,7 @@ function addSubject(){let v=$('newSubj').value.trim();if(!v)return alert('Type a
  if(!subjects.some(s=>s.toLowerCase()===v.toLowerCase()))subjects.push(v);
  try{localStorage.setItem('utme_subjects',JSON.stringify(subjects.filter(s=>!BASE.includes(s))))}catch(e){}
  $('newSubj').value='';renderSubjects()}
-function show(id){if(id==='admin'&&!isAdmin)return adminEntry();['home','admin','exam','result','review','hist','login','pay'].forEach(x=>$(x).classList.add('hidden'));$(id).classList.remove('hidden');$('exitBtn').classList.toggle('hidden',id!=='exam');if(id==='home')checkResume();if(id==='hist')renderHist();if(id==='pay')renderPay();if(id==='admin'){renderManage();renderCodes();fillPay();$('revChk').checked=localStorage.getItem('utme_rev')!=='0'}}
+function show(id){if(id==='admin'&&!isAdmin)return adminEntry();['home','admin','exam','result','review','hist','login','pay','demo'].forEach(x=>$(x).classList.add('hidden'));$(id).classList.remove('hidden');$('exitBtn').classList.toggle('hidden',id!=='exam');if(id==='home')checkResume();if(id==='hist')renderHist();if(id==='pay')renderPay();if(id==='admin'){renderManage();renderCodes();fillPay();$('revChk').checked=localStorage.getItem('utme_rev')!=='0'}}
 function goHome(){if(examActive&&!confirm('Leave the exam screen? Your progress is saved and the timer keeps running. You can resume from Home.'))return;show('home')}
 
 /* ---------- math + safe text ---------- */
@@ -264,9 +271,9 @@ function pick(arr,n,subj){
  let ns=new Set(seen);cP.forEach(u=>ns.add(pk(u[0])));if(P.length&&P.every(u=>ns.has(pk(u[0]))))ns=new Set();
  try{localStorage.setItem('utme_seenP',JSON.stringify([...ns]))}catch(e){}
  return cP.flat().concat(sg)}
-async function begin(plan,secs,mode){if(!isAdmin){let L=null;try{L=JSON.parse(localStorage.getItem('utme_last')||'null')}catch(e){}if(localStorage.getItem('utme_link')&&navigator.onLine&&(!L||Date.now()<L.dev||Date.now()-L.dev>36e5))await autoSync();let r=licenseState();if(!r.ok){alert(r.msg);return show('pay')}}if(!isAdmin){let t=+localStorage.getItem('utme_lastsync')||0;if(localStorage.getItem('utme_link')&&(!t||Date.now()-t>2*864e5)&&!confirm('Your questions have not been updated recently. Turn on internet and reload the app to get new questions.\n\nStart the exam anyway?'))return}
+async function begin(plan,secs,mode){if(!isAdmin&&!useDemo){let L=null;try{L=JSON.parse(localStorage.getItem('utme_last')||'null')}catch(e){}if(localStorage.getItem('utme_link')&&navigator.onLine&&(!L||Date.now()<L.dev||Date.now()-L.dev>36e5))await autoSync();let r=licenseState();if(!r.ok){alert(r.msg);return show('pay')}}if(!isAdmin&&!useDemo){let t=+localStorage.getItem('utme_lastsync')||0;if(localStorage.getItem('utme_link')&&(!t||Date.now()-t>2*864e5)&&!confirm('Your questions have not been updated recently. Turn on internet and reload the app to get new questions.\n\nStart the exam anyway?'))return}
  let short=[],built=[];
- plan.forEach(([s,n])=>{let got=pick(bank[s]||[],n,s).map(q=>({...q,subject:s}));if(got.length<n)short.push(`${s}: ${got.length}/${n}`);built=built.concat(got)});
+ plan.forEach(([s,n])=>{let got=pick((useDemo?demoBank:bank)[s]||[],n,s).map(q=>({...q,subject:s}));if(got.length<n)short.push(`${s}: ${got.length}/${n}`);built=built.concat(got)});
  if(!built.length)return alert('No questions for those subjects. Go to Admin and import first, or Load Sample.');
  if(short.length&&!confirm('Not enough questions for: '+short.join(', ')+'.\nContinue with what is available?'))return;
  current=built;answers={};marked=new Set();idx=0;examMode=mode;examActive=true;endAt=Date.now()+secs*1000;
@@ -276,16 +283,16 @@ function setMode(m){pmode=m;sel.clear();document.querySelectorAll('#modeRow .sub
  $('singleOpts').classList.toggle('hidden',m!=='single');
  $('pickHint').innerHTML=m==='single'?'<b>Choose 1 subject</b> to practise:':'<b>Choose 3 subjects</b> (English is added automatically):';
  $('startBtn').textContent=m==='single'?'Start Practice ▶':'Start UTME Exam ▶';renderSubjects()}
-function startSingle(){let o=[...sel];if(o.length!==1)return alert('Choose one subject to practise.');
+function startSingle(){useDemo=false;let o=[...sel];if(o.length!==1)return alert('Choose one subject to practise.');
  let n=$('spN').value==='all'?(bank[o[0]]||[]).length:+$('spN').value;if(!n)return alert('No questions for '+o[0]+' yet.');
  instant=$('spFb').checked;begin([[o[0],n]],Math.min(Math.max(600,n*60),10800),'practice')}
-function startExam(){if(pmode==='single')return startSingle();instant=false;let o=[...sel];if(o.length!==3)return alert('Choose exactly 3 subjects. English is added automatically.');
+function startExam(){useDemo=false;if(pmode==='single')return startSingle();instant=false;let o=[...sel];if(o.length!==3)return alert('Choose exactly 3 subjects. English is added automatically.');
  if(!$('stuName').value.trim())return alert('Enter your name');
  begin([['English',60],...o.map(s=>[s,40])],7200,'utme')}
 function practiceMode(){let o=[...sel];if(!o.length)o=['English'];begin(o.map(s=>[s,20]),900*o.length,'practice')}
-function saveSession(){try{localStorage.setItem('utme_sess',JSON.stringify({ids:current.map(q=>[q.subject,q.id]),fb:instant,answers,marked:[...marked],idx,endAt,examMode,name:$('stuName').value,reg:$('stuReg').value}))}catch(e){}}
+function saveSession(){if(useDemo)return;try{localStorage.setItem('utme_sess',JSON.stringify({ids:current.map(q=>[q.subject,q.id]),fb:instant,answers,marked:[...marked],idx,endAt,examMode,name:$('stuName').value,reg:$('stuReg').value}))}catch(e){}}
 function checkResume(){let has=false;try{has=!!localStorage.getItem('utme_sess')}catch(e){}$('resumeBtn').classList.toggle('hidden',!has);$('discardBtn').classList.toggle('hidden',!has)}
-function resumeExam(){if(!isAdmin){let r=licenseState();if(!r.ok)return alert(r.msg)}try{let s=JSON.parse(localStorage.getItem('utme_sess'));current=s.ids?s.ids.map(([sub,id])=>{let q=(bank[sub]||[]).find(x=>x.id===id);return q&&{...q,subject:sub}}).filter(Boolean):s.current;if(s.ids&&current.length!==s.ids.length){alert('Some questions in this exam were deleted, so it cannot be resumed.');localStorage.removeItem('utme_sess');return checkResume()}answers=s.answers;marked=new Set(s.marked);idx=s.idx;endAt=s.endAt;examMode=s.examMode;instant=!!s.fb;$('stuName').value=s.name||'';$('stuReg').value=s.reg||'';examActive=true;show('exam');startTimer();renderQ()}catch(e){alert('Could not resume.');localStorage.removeItem('utme_sess');checkResume()}}
+function resumeExam(){useDemo=false;if(!isAdmin){let r=licenseState();if(!r.ok)return alert(r.msg)}try{let s=JSON.parse(localStorage.getItem('utme_sess'));current=s.ids?s.ids.map(([sub,id])=>{let q=(bank[sub]||[]).find(x=>x.id===id);return q&&{...q,subject:sub}}).filter(Boolean):s.current;if(s.ids&&current.length!==s.ids.length){alert('Some questions in this exam were deleted, so it cannot be resumed.');localStorage.removeItem('utme_sess');return checkResume()}answers=s.answers;marked=new Set(s.marked);idx=s.idx;endAt=s.endAt;examMode=s.examMode;instant=!!s.fb;$('stuName').value=s.name||'';$('stuReg').value=s.reg||'';examActive=true;show('exam');startTimer();renderQ()}catch(e){alert('Could not resume.');localStorage.removeItem('utme_sess');checkResume()}}
 function startTimer(){clearInterval(timerInt);tick();timerInt=setInterval(tick,1000)}
 function tick(){let t=Math.max(0,Math.round((endAt-Date.now())/1000)),p=n=>String(n).padStart(2,'0');
  $('timer').textContent=`${p(Math.floor(t/3600))}:${p(Math.floor(t%3600/60))}:${p(t%60)}`;if(t<=0)finish()}
@@ -301,20 +308,20 @@ function renderQ(){
  $('subTabs').querySelectorAll('.tab').forEach(t=>t.onclick=()=>{idx=current.findIndex(x=>x.subject===t.dataset.s);saveSession();renderQ()});
  let pal=$('palette');pal.innerHTML='';
  current.forEach((_,i)=>{let d=document.createElement('div');d.textContent=i+1;d.className=(answers[i]?'done ':'')+(marked.has(i)?'mk ':'')+(i===idx?'cur':'');d.onclick=()=>{idx=i;saveSession();renderQ()};pal.appendChild(d)})}
-function leaveExam(){if(confirm('Exit the exam now?\n\nOK = leave. Your answers are saved and you can resume from Home while time remains.\nCancel = stay in the exam.'))show('home')}
+function leaveExam(){if(useDemo){if(confirm('Exit the demo? Your demo answers will be lost.')){examActive=false;clearInterval(timerInt);$('timer').textContent='00:00:00';show('home')}return}if(confirm('Exit the exam now?\n\nOK = leave. Your answers are saved and you can resume from Home while time remains.\nCancel = stay in the exam.'))show('home')}
 function discardExam(){if(confirm('Discard your unfinished exam? Your answers will be lost.')){try{localStorage.removeItem('utme_sess')}catch(e){}examActive=false;clearInterval(timerInt);$('timer').textContent='00:00:00';checkResume()}}
 function nextQ(){if(idx<current.length-1){idx++;saveSession();renderQ()}}
 function prevQ(){if(idx>0){idx--;saveSession();renderQ()}}
 function markQ(){marked.has(idx)?marked.delete(idx):marked.add(idx);saveSession();renderQ()}
 function submitExam(){let un=current.length-Object.keys(answers).length;if(confirm(un?`You have ${un} unanswered question(s). Submit now?`:'Submit your exam now?'))finish()}
 function finish(){
- if(!examActive)return;clearInterval(timerInt);examActive=false;try{localStorage.removeItem('utme_sess')}catch(e){}
+ if(!examActive)return;clearInterval(timerInt);examActive=false;if(!useDemo){try{localStorage.removeItem('utme_sess')}catch(e){}}
  let by={};current.forEach((q,i)=>{by[q.subject]=by[q.subject]||{total:0,score:0};by[q.subject].total++;if(answers[i]===q.ans)by[q.subject].score++});
  let total=Object.values(by).reduce((a,b)=>a+b.score,0),sum=0;
  let out=`<p><b>${esc($('stuName').value||'Student')}</b> ${esc($('stuReg').value)}</p><h1>${total} / ${current.length}</h1>`;
  for(let s in by){let p=Math.round(by[s].score/by[s].total*100);sum+=p;out+=`<p>${esc(s)}: ${by[s].score} / ${by[s].total} - Score: ${p}/100</p>`}
  if(examMode==='utme')out+=`<p>Total UTME /400: <b>${sum}</b></p>`;
- saveHist(total,sum,by);$('resBody').innerHTML=out;show('result')}
+ if(!useDemo)saveHist(total,sum,by);if(useDemo)out+='<div class="fb" style="background:#fff7e6">🎁 This was a free demo (5 questions per subject). Subscribe to unlock all the questions.</div><button class="btn-green" onclick="show(\'pay\')">💳 Subscribe / Get Access Code</button>';$('resBody').innerHTML=out;show('result')}
 function showReview(){if(!isAdmin&&localStorage.getItem('utme_rev')==='0')return alert('Answer review is turned off by your tutor.');let h='';
  current.forEach((q,i)=>{SUBJ=q.subject;h+=`<div style="border:1px solid #ddd;padding:10px;border-radius:10px;margin:8px 0">${q.passage?`<div class="passage">${esc(q.passage)}</div>`:''}<b>${i+1}. [${esc(q.subject)}] ${rm(q.q)}</b>${img(q)}<br>${['A','B','C','D'].map(k=>`${k}. ${rm(q.opts[k])} ${q.ans===k?'✅':''} ${answers[i]===k?(k===q.ans?'← Your answer':'❌ Your answer'):''}`).join('<br>')}${answers[i]?'':'<br><span style="color:#b42318">Not answered</span>'}<br><i>${rm(q.exp||'')}</i></div>`});
  $('revBody').innerHTML=h;show('review')}
@@ -488,6 +495,29 @@ function licenseState(){let x=+localStorage.getItem('utme_exp')||0;if(!x)return{
  if(t-l.srv>GRACE_H*36e5)return{ok:false,msg:'Please connect to the internet to refresh your access. This is needed at least every '+GRACE_H/24+' days.'};
  return{ok:true}}
 function lockDevice(){syncPack({_exp:Date.now()-1});renderSync();renderPay()}
+
+/* ---------- free demo (public demo-pack.json, 5 questions per subject) ---------- */
+let demoBank={},useDemo=false,dmM='jamb',dmSel=new Set();
+async function loadDemo(){let d=null;
+ if(/^https?:/.test(location.protocol)&&navigator.onLine){try{let r=await fetch(new URL('demo-pack.json',location.href).href+'?t='+Date.now(),{cache:'no-store'});if(r.ok){d=await r.json();try{localStorage.setItem('utme_demo',JSON.stringify(d))}catch(e){}}}catch(e){}}
+ if(!d){try{d=JSON.parse(localStorage.getItem('utme_demo')||'null')}catch(e){}}
+ demoBank={};if(d)for(let sj in d){if(!Array.isArray(d[sj]))continue;let L=d[sj].filter(valid).slice(0,5).map((q,i)=>({...q,id:q.id||'d'+i}));if(L.length)demoBank[sj]=L}
+ return Object.keys(demoBank).length>0}
+async function openDemo(){if(!(await loadDemo()))return alert('The demo is not available yet. Connect to the internet and try again.');dmSet('jamb');show('demo')}
+function dmSet(m){dmM=m;dmSel.clear();document.querySelectorAll('#dmMode .subj').forEach(e=>e.classList.toggle('on',e.dataset.m===m));dmRender()}
+function dmRender(){let j=dmM==='jamb',others=Object.keys(demoBank).filter(x=>j?x!=='English':true);
+ $('dmHint').innerHTML=j?'<b>Choose up to 3 subjects</b> (English is added automatically, 5 questions each):':'<b>Choose 1 subject</b> (5 questions, answers shown after each question):';
+ $('dmSubj').innerHTML=others.map(x=>`<span class="subj${dmSel.has(x)?' on':''}" data-s="${esc(x)}">${esc(x)}</span>`).join('');
+ $('dmSubj').querySelectorAll('.subj').forEach(e=>e.onclick=()=>{let x=e.dataset.s;if(!j)dmSel.clear();if(dmSel.has(x))dmSel.delete(x);else if(!j||dmSel.size<3)dmSel.add(x);dmRender()})}
+function startDemo(){let o=[...dmSel],j=dmM==='jamb';
+ if(!j&&o.length!==1)return alert('Choose one subject.');if(j&&!o.length)return alert('Choose at least one subject.');
+ let plan=j?[...(demoBank.English?[['English',5]]:[]),...o.map(x=>[x,5])]:[[o[0],5]];
+ useDemo=true;instant=!j;begin(plan,plan.length*300,'practice')}
+function exportDemo(){if(!isAdmin)return;let out={},t=0;
+ for(let sj in bank){if(!bank[sj]||!bank[sj].length)continue;out[sj]=pick(bank[sj],5,sj).map(q=>{let c={...q};delete c.subject;return c});t+=out[sj].length}
+ if(!t)return alert('Add some questions first.');
+ let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(out)],{type:'application/json'}));a.download='demo-pack.json';a.click();
+ alert('Demo exported ('+t+' questions). Upload demo-pack.json to your host next to index.html. It is public, so anyone can try it without paying.')}
 
 /* ---------- calculator (degrees, no eval) ---------- */
 const D=Math.PI/180,F={sin:x=>Math.sin(x*D),cos:x=>Math.cos(x*D),tan:x=>Math.tan(x*D),asin:x=>Math.asin(x)/D,acos:x=>Math.acos(x)/D,atan:x=>Math.atan(x)/D,log:Math.log10,ln:Math.log,sqrt:Math.sqrt,PI:Math.PI};
