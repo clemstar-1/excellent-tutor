@@ -27,6 +27,8 @@ textarea{min-height:200px}button{padding:12px 16px;border:0;border-radius:10px;c
 .opt.ok{background:#e3f6ec;border-color:#0a7a4d}.opt.bad{background:#fdeaea;border-color:#b42318}.fb{border-radius:10px;padding:10px;margin:8px 0;font-size:14px}
 .warn{background:#fff1f0;color:#b42318;padding:8px;border-radius:8px;font-size:13px;margin:6px 0}
 </style></head><body>
+<div id="boot" style="padding:12px 16px;font:15px Arial;color:#1a3a5f">Loading Excellent Tutor...<span id="bootErr" style="display:block;color:#b42318;margin-top:6px"></span></div>
+<script>window.addEventListener("error",function(e){var b=document.getElementById("bootErr");if(b)b.textContent+="Error: "+e.message+" (line "+e.lineno+") "});</script>
 <header><span style="font-size:24px;cursor:pointer" onclick="goHome()">☰</span><b>Excellent Tutor - UTME CBT</b><button id="exitBtn" class="btn-red hidden" style="padding:6px 12px" onclick="leaveExam()">✕ Exit</button><span id="timer" class="pill">00:00:00</span></header>
 
 <div id="home" class="card">
@@ -546,5 +548,5 @@ function calcPress(b){let d=$('calcDisp');
  d.value+=FN.includes(b)?b+'(':b}
 function toggleCalc(){let c=$('calc');c.style.display=c.style.display==='block'?'none':'block'}
 
-applyRole();renderSubjects();dbReady.then(async()=>{renderCounts();checkResume();await libs();offStatus();loadPayCfg();if(!(await autoSync()))discoverPack().then(()=>{renderSync();try{renderPay()}catch(e){}});renderSync();if(!$('exam').classList.contains('hidden'))renderQ()});
+applyRole();renderSubjects();try{$("boot").remove()}catch(e){}dbReady.then(async()=>{renderCounts();checkResume();await libs();offStatus();loadPayCfg();if(!(await autoSync()))discoverPack().then(()=>{renderSync();try{renderPay()}catch(e){}});renderSync();if(!$('exam').classList.contains('hidden'))renderQ()});
 </script></body></html>
