@@ -1,0 +1,9 @@
+<!DOCTYPE html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Viewer test</title></head>
+<body style="font-family:Arial;padding:20px;background:#fff;color:#000">
+<h1 style="color:#0a7a4d">TEST OK</h1>
+<p>If you can read this, your app viewer can show web pages from this site.</p>
+<p id="js" style="color:#b42318">JavaScript is NOT running.</p>
+<p id="idb" style="color:#b42318">IndexedDB: checking...</p>
+<script>document.getElementById("js").style.color="#0a7a4d";document.getElementById("js").textContent="JavaScript is running.";
+try{var r=indexedDB.open("t");r.onsuccess=function(){document.getElementById("idb").style.color="#0a7a4d";document.getElementById("idb").textContent="IndexedDB works."};r.onerror=function(){document.getElementById("idb").textContent="IndexedDB is blocked."}}catch(e){document.getElementById("idb").textContent="IndexedDB is not available."}
+document.write("<p>Browser: "+navigator.userAgent+"</p>");</script></body></html>
