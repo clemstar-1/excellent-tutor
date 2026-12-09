@@ -82,9 +82,13 @@ textarea{min-height:200px}button{padding:12px 16px;border:0;border-radius:10px;c
 <button class="btn-blue" style="width:100%;margin-top:8px" onclick="checkSitePack()">🔍 Check the pack on my website</button>
 <h3>🚀 Publish to GitHub (one tap)</h3>
 <input id="ghOwner" placeholder="GitHub username, e.g. clemstar-1"><input id="ghRepo" placeholder="Repository name, e.g. excellent-tutor"><input id="ghTok" type="password" placeholder="GitHub token (paste once)">
+<input id="ghBk" placeholder="PRIVATE backup repository, e.g. excellent-tutor-backup (optional)">
 <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="ghAutoChk" style="width:auto" checked> Publish automatically after I generate, renew or revoke a code</label>
 <button class="btn-gray" style="width:100%;margin-top:8px" onclick="saveGh()">Save GitHub settings</button>
 <button class="btn-green" style="margin-top:8px" onclick="publishPack()">🚀 Publish pack to GitHub now</button>
+<button class="btn-gray" style="width:100%;margin-top:8px" onclick="publishDemo()">🎁 Publish free demo to GitHub</button>
+<button class="btn-gray" style="width:100%;margin-top:8px" onclick="backupGh()">☁️ Back up questions + codes to my PRIVATE repo</button>
+<button class="btn-gray" style="width:100%;margin-top:8px" onclick="restoreGh()">♻️ Restore from my private backup</button>
 <p id="ghStatus" style="font-size:13px;color:#1a3a5f"></p>
 <label style="display:flex;gap:8px;align-items:center;margin-top:8px"><input type="checkbox" id="revChk" style="width:auto" onchange="localStorage.setItem('utme_rev',this.checked?'1':'0')"> Let students review answers after exam</label>
 <h3>Manage questions (selected subject)</h3><input id="mgSearch" placeholder="Search question text..." oninput="renderManage()"><div id="mgList"></div><div id="editor" class="hidden"></div>
@@ -499,8 +503,8 @@ function ghCfg(){let c={};try{c=JSON.parse(localStorage.getItem('utme_gh')||'{}'
  if(!c.owner&&/\.github\.io$/.test(location.hostname))c.owner=location.hostname.split('.')[0];
  if(!c.repo&&/\.github\.io$/.test(location.hostname))c.repo=location.pathname.split('/')[1]||'';
  if(c.auto===undefined)c.auto=true;return c}
-function fillGh(){let c=ghCfg();$('ghOwner').value=c.owner||'';$('ghRepo').value=c.repo||'';$('ghTok').value=c.tok||'';$('ghAutoChk').checked=!!c.auto}
-function saveGh(){let c={owner:$('ghOwner').value.trim(),repo:$('ghRepo').value.trim(),tok:$('ghTok').value.trim(),auto:$('ghAutoChk').checked};
+function fillGh(){let c=ghCfg();$('ghOwner').value=c.owner||'';$('ghRepo').value=c.repo||'';$('ghTok').value=c.tok||'';$('ghBk').value=c.bk||'';$('ghAutoChk').checked=!!c.auto}
+function saveGh(){let c={owner:$('ghOwner').value.trim(),repo:$('ghRepo').value.trim(),tok:$('ghTok').value.trim(),bk:$('ghBk').value.trim(),auto:$('ghAutoChk').checked};
  if(!c.owner||!c.repo||!c.tok)return alert('Fill in your GitHub username, repository name and token.');
  localStorage.setItem('utme_gh',JSON.stringify(c));alert('GitHub settings saved on this phone.')}
 const ghAuto=()=>{let c=ghCfg();return !!(c.auto&&c.tok)};
@@ -511,15 +515,40 @@ function ghMsg(e){let m=(e&&e.message)||'';
  if(/gh403|gh404/.test(m))return 'GitHub said no. Check the username and repository name, and that the token has Contents: Read and write for this repository.';
  if(/gh422|gh413/.test(m))return 'GitHub refused the file ('+m+'). The pack may be too large.';
  return 'Publishing failed: '+m}
-async function ghPut(c,text){
- const url='https://api.github.com/repos/'+encodeURIComponent(c.owner)+'/'+encodeURIComponent(c.repo)+'/contents/exam-pack.utme',
+async function ghPut(c,text,file){file=file||'exam-pack.utme';
+ const url='https://api.github.com/repos/'+encodeURIComponent(c.owner)+'/'+encodeURIComponent(c.repo)+'/contents/'+file,
  H={Authorization:'Bearer '+c.tok,Accept:'application/vnd.github+json'};
  for(let tries=0;tries<2;tries++){let sha,g;
   try{g=await fetch(url+'?t='+Date.now(),{headers:H,cache:'no-store'})}catch(e){throw new Error('net')}
   if(g.ok){sha=(await g.json()).sha}else if(g.status!==404)throw new Error('gh'+g.status);
-  let r;try{r=await fetch(url,{method:'PUT',headers:{...H,'Content-Type':'application/json'},body:JSON.stringify({message:'Update exam pack',content:btoa(text),...(sha?{sha}:{})})})}catch(e){throw new Error('net')}
+  let r;try{r=await fetch(url,{method:'PUT',headers:{...H,'Content-Type':'application/json'},body:JSON.stringify({message:'Update exam pack',content:btoa(unescape(encodeURIComponent(text))),...(sha?{sha}:{})})})}catch(e){throw new Error('net')}
   if(r.ok)return;if(r.status===409&&tries===0)continue;
   let m='';try{m=(await r.json()).message}catch(e){}throw new Error('gh'+r.status+': '+m)}}
+async function publishDemo(){if(!isAdmin)return;let c=ghCfg(),st=t=>{$('ghStatus').textContent=t};
+ if(!c.owner||!c.repo||!c.tok)return alert('Save your GitHub username, repository name and token first.');
+ let out={},t=0;for(let sj in bank){if(!bank[sj]||!bank[sj].length)continue;out[sj]=pick(bank[sj],5,sj).map(q=>{let x={...q};delete x.subject;return x});t+=out[sj].length}
+ if(!t)return alert('Add some questions first.');
+ st('Uploading the free demo...');try{await ghPut(c,JSON.stringify(out),'demo-pack.json')}catch(e){st('❌ '+ghMsg(e));return alert(ghMsg(e))}
+ st('✅ Free demo uploaded ('+t+' questions). It is live in 1-2 minutes.');alert('Free demo uploaded ('+t+' questions, 5 per subject). It is public. It goes live in 1-2 minutes.')}
+async function ghPrivate(c){let r;try{r=await fetch('https://api.github.com/repos/'+encodeURIComponent(c.owner)+'/'+encodeURIComponent(c.bk),{headers:{Authorization:'Bearer '+c.tok,Accept:'application/vnd.github+json'},cache:'no-store'})}catch(e){throw new Error('net')}
+ if(!r.ok)throw new Error('gh'+r.status);return !!(await r.json()).private}
+async function backupGh(){if(!isAdmin)return;let c=ghCfg(),st=t=>{$('ghStatus').textContent=t};
+ if(!c.bk||!c.tok||!c.owner)return alert('Enter your PRIVATE backup repository name, then tap Save GitHub settings.');
+ let t=Object.values(bank).reduce((a,b)=>a+b.length,0);if(!t)return alert('There are no questions to back up.');
+ try{st('Checking that the repository is private...');if(!(await ghPrivate(c))){st('❌ Backup refused: that repository is PUBLIC.');return alert('That repository is PUBLIC, so anyone could read your questions and codes. Make it private on GitHub (Settings, Danger Zone, Change visibility), then try again.')}
+  st('Backing up '+t+' questions...');await ghPut({...c,repo:c.bk},JSON.stringify({...bank,_codes:getCodes()}),'utme-bank-backup.json')}
+ catch(e){st('❌ '+ghMsg(e));return alert(ghMsg(e))}
+ st('✅ Backed up '+t+' questions and '+getCodes().length+' codes on '+new Date().toLocaleString()+'.');alert('Backup saved to your private repository.')}
+function restoreBackup(o){let t=0,nc=0;for(let sj in o){if(!Array.isArray(o[sj]))continue;if(!subjects.includes(sj))subjects.push(sj);t+=addUnique(sj,o[sj])}
+ saveSubjects();if(Array.isArray(o._codes)){let L=getCodes();o._codes.forEach(c=>{if(c&&c.c&&!L.some(x=>x.c===c.c)){L.push(c);nc++}});setCodes(L)}
+ renderSubjects();return [t,nc]}
+async function restoreGh(){if(!isAdmin)return;let c=ghCfg(),st=t=>{$('ghStatus').textContent=t};
+ if(!c.bk||!c.tok||!c.owner)return alert('Enter your PRIVATE backup repository name, then tap Save GitHub settings.');
+ if(!confirm('Restore from your private backup? Your current questions stay, and any missing questions and codes are added.'))return;
+ try{st('Downloading the backup...');let r;try{r=await fetch('https://api.github.com/repos/'+encodeURIComponent(c.owner)+'/'+encodeURIComponent(c.bk)+'/contents/utme-bank-backup.json?t='+Date.now(),{headers:{Authorization:'Bearer '+c.tok,Accept:'application/vnd.github.raw+json'},cache:'no-store'})}catch(e){throw new Error('net')}
+  if(!r.ok)throw new Error('gh'+r.status);let o=await r.json(),[t,nc]=restoreBackup(o);
+  st('✅ Restored: '+t+' new questions and '+nc+' codes added.');alert('Restored: '+t+' new questions and '+nc+' codes added.')}
+ catch(e){st('❌ '+ghMsg(e));alert(ghMsg(e))}}
 async function publishPack(silent){if(!isAdmin)return;let c=ghCfg(),st=t=>{$('ghStatus').textContent=t};
  if(!c.owner||!c.repo||!c.tok){st('');return alert('Save your GitHub username, repository name and token first.')}
  st('Preparing the pack...');let p=await buildPack();if(!p){st('');return}
