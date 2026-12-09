@@ -80,6 +80,12 @@ textarea{min-height:200px}button{padding:12px 16px;border:0;border-radius:10px;c
 <button class="btn-blue" style="width:100%" onclick="exportPack()">Export Student Pack (encrypted .utme)</button>
 <button class="btn-gray" style="width:100%;margin-top:8px" onclick="exportDemo()">Export Free Demo (5 per subject, public)</button>
 <button class="btn-blue" style="width:100%;margin-top:8px" onclick="checkSitePack()">🔍 Check the pack on my website</button>
+<h3>🚀 Publish to GitHub (one tap)</h3>
+<input id="ghOwner" placeholder="GitHub username, e.g. clemstar-1"><input id="ghRepo" placeholder="Repository name, e.g. excellent-tutor"><input id="ghTok" type="password" placeholder="GitHub token (paste once)">
+<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="ghAutoChk" style="width:auto" checked> Publish automatically after I generate, renew or revoke a code</label>
+<button class="btn-gray" style="width:100%;margin-top:8px" onclick="saveGh()">Save GitHub settings</button>
+<button class="btn-green" style="margin-top:8px" onclick="publishPack()">🚀 Publish pack to GitHub now</button>
+<p id="ghStatus" style="font-size:13px;color:#1a3a5f"></p>
 <label style="display:flex;gap:8px;align-items:center;margin-top:8px"><input type="checkbox" id="revChk" style="width:auto" onchange="localStorage.setItem('utme_rev',this.checked?'1':'0')"> Let students review answers after exam</label>
 <h3>Manage questions (selected subject)</h3><input id="mgSearch" placeholder="Search question text..." oninput="renderManage()"><div id="mgList"></div><div id="editor" class="hidden"></div>
 <button class="btn-gray" style="width:100%;margin-top:8px" onclick="show('home')">Back Home</button>
@@ -152,7 +158,7 @@ function addSubject(){let v=$('newSubj').value.trim();if(!v)return alert('Type a
  if(!subjects.some(s=>s.toLowerCase()===v.toLowerCase()))subjects.push(v);
  try{localStorage.setItem('utme_subjects',JSON.stringify(subjects.filter(s=>!BASE.includes(s))))}catch(e){}
  $('newSubj').value='';renderSubjects()}
-function show(id){if(id==='admin'&&!isAdmin)return adminEntry();['home','admin','exam','result','review','hist','login','pay','demo'].forEach(x=>$(x).classList.add('hidden'));$(id).classList.remove('hidden');$('exitBtn').classList.toggle('hidden',id!=='exam');if(id==='home')checkResume();if(id==='hist')renderHist();if(id==='pay')renderPay();if(id==='admin'){renderManage();renderCodes();fillPay();$('revChk').checked=localStorage.getItem('utme_rev')!=='0'}}
+function show(id){if(id==='admin'&&!isAdmin)return adminEntry();['home','admin','exam','result','review','hist','login','pay','demo'].forEach(x=>$(x).classList.add('hidden'));$(id).classList.remove('hidden');$('exitBtn').classList.toggle('hidden',id!=='exam');if(id==='home')checkResume();if(id==='hist')renderHist();if(id==='pay')renderPay();if(id==='admin'){renderManage();renderCodes();fillPay();fillGh();$('revChk').checked=localStorage.getItem('utme_rev')!=='0'}}
 function goHome(){if(examActive&&!confirm('Leave the exam screen? Your progress is saved and the timer keeps running. You can resume from Home.'))return;show('home')}
 
 /* ---------- math + safe text ---------- */
@@ -477,27 +483,68 @@ async function decryptPack(o,pw){
  dek=await crypto.subtle.importKey('raw',fromB64(inf.k),'AES-GCM',false,['decrypt']),
  b=JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:fromB64(o.i)},dek,fromB64(o.d))));
  b._exp=inf.e;return b}
-async function exportPack(){if(!isAdmin)return;if(!(window.crypto&&crypto.subtle))return alert('Encryption is not available here. Open the file in Chrome.');
- let L=getCodes().filter(x=>x.e>Date.now());if(!L.length)return alert('No active access codes. Generate or renew a code first.');
+async function buildPack(){
+ if(!(window.crypto&&crypto.subtle)){alert('Encryption is not available here. Open the app in Chrome.');return null}
+ let L=getCodes().filter(x=>x.e>Date.now());if(!L.length){alert('No active access codes. Generate or renew a code first.');return null}
  let raw=crypto.getRandomValues(new Uint8Array(32)),dek=await crypto.subtle.importKey('raw',raw,'AES-GCM',false,['encrypt']),iv=crypto.getRandomValues(new Uint8Array(12)),
  ct=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},dek,new TextEncoder().encode(JSON.stringify(bank)))),slots={};
  for(const x of L){let n=normCode(x.c),id=toHex((await sha('id|'+n)).slice(0,8)),k=await crypto.subtle.importKey('raw',await sha('key|'+n),'AES-GCM',false,['encrypt']),i2=crypto.getRandomValues(new Uint8Array(12));
   slots[id]={i:toB64(i2),d:toB64(new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv:i2},k,new TextEncoder().encode(JSON.stringify({k:toB64(raw),e:x.e})))))}}
- let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({v:2,i:toB64(iv),d:toB64(ct),slots})],{type:'application/json'}));a.download='exam-pack.utme';a.click();
- alert('Pack exported with '+L.length+' ACTIVE access code(s). Expired or revoked codes are left out, so those students are locked out and their questions are removed from their phones when they next go online. Upload exam-pack.utme to your host (same name) so students can receive it.')}
+ return {text:JSON.stringify({v:2,i:toB64(iv),d:toB64(ct),slots}),iv:toB64(iv),n:L.length}}
+async function exportPack(){if(!isAdmin)return;let p=await buildPack();if(!p)return;
+ let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([p.text],{type:'application/json'}));a.download='exam-pack.utme';a.click();
+ alert('Pack exported with '+p.n+' ACTIVE access code(s). Expired or revoked codes are left out, so those students are locked out and their questions are removed from their phones when they next go online. Upload exam-pack.utme to your host (same name).')}
+/* ---------- one-tap publish to GitHub ---------- */
+function ghCfg(){let c={};try{c=JSON.parse(localStorage.getItem('utme_gh')||'{}')}catch(e){}
+ if(!c.owner&&/\.github\.io$/.test(location.hostname))c.owner=location.hostname.split('.')[0];
+ if(!c.repo&&/\.github\.io$/.test(location.hostname))c.repo=location.pathname.split('/')[1]||'';
+ if(c.auto===undefined)c.auto=true;return c}
+function fillGh(){let c=ghCfg();$('ghOwner').value=c.owner||'';$('ghRepo').value=c.repo||'';$('ghTok').value=c.tok||'';$('ghAutoChk').checked=!!c.auto}
+function saveGh(){let c={owner:$('ghOwner').value.trim(),repo:$('ghRepo').value.trim(),tok:$('ghTok').value.trim(),auto:$('ghAutoChk').checked};
+ if(!c.owner||!c.repo||!c.tok)return alert('Fill in your GitHub username, repository name and token.');
+ localStorage.setItem('utme_gh',JSON.stringify(c));alert('GitHub settings saved on this phone.')}
+const ghAuto=()=>{let c=ghCfg();return !!(c.auto&&c.tok)};
+function autoPub(){if(ghAuto())publishPack(true)}
+function ghMsg(e){let m=(e&&e.message)||'';
+ if(m==='net')return 'Could not reach GitHub. Check your internet.';
+ if(/gh401/.test(m))return 'GitHub rejected the token (expired or wrong). Make a new token and save it again.';
+ if(/gh403|gh404/.test(m))return 'GitHub said no. Check the username and repository name, and that the token has Contents: Read and write for this repository.';
+ if(/gh422|gh413/.test(m))return 'GitHub refused the file ('+m+'). The pack may be too large.';
+ return 'Publishing failed: '+m}
+async function ghPut(c,text){
+ const url='https://api.github.com/repos/'+encodeURIComponent(c.owner)+'/'+encodeURIComponent(c.repo)+'/contents/exam-pack.utme',
+ H={Authorization:'Bearer '+c.tok,Accept:'application/vnd.github+json'};
+ for(let tries=0;tries<2;tries++){let sha,g;
+  try{g=await fetch(url+'?t='+Date.now(),{headers:H,cache:'no-store'})}catch(e){throw new Error('net')}
+  if(g.ok){sha=(await g.json()).sha}else if(g.status!==404)throw new Error('gh'+g.status);
+  let r;try{r=await fetch(url,{method:'PUT',headers:{...H,'Content-Type':'application/json'},body:JSON.stringify({message:'Update exam pack',content:btoa(text),...(sha?{sha}:{})})})}catch(e){throw new Error('net')}
+  if(r.ok)return;if(r.status===409&&tries===0)continue;
+  let m='';try{m=(await r.json()).message}catch(e){}throw new Error('gh'+r.status+': '+m)}}
+async function publishPack(silent){if(!isAdmin)return;let c=ghCfg(),st=t=>{$('ghStatus').textContent=t};
+ if(!c.owner||!c.repo||!c.tok){st('');return alert('Save your GitHub username, repository name and token first.')}
+ st('Preparing the pack...');let p=await buildPack();if(!p){st('');return}
+ st('Uploading to GitHub...');
+ try{await ghPut(c,p.text)}catch(e){st('❌ '+ghMsg(e));return alert(ghMsg(e))}
+ if(!/^https?:/.test(location.protocol)){st('✅ Uploaded. GitHub needs 1-2 minutes to publish it.');return alert('Uploaded to GitHub. Wait 1-2 minutes, then it is live.')}
+ let url=new URL('exam-pack.utme',location.href).href;
+ for(let i=0;i<24;i++){st('Uploaded. Waiting for GitHub to publish... ('+i*10+'s)');
+  try{let r=await fetch(url+'?t='+Date.now(),{cache:'no-store'});if(r.ok){let o=await r.json();if(o.i===p.iv){st('✅ Live now with '+p.n+' active code(s). You can send the code to the student.');return alert('✅ The pack is live with '+p.n+' active code(s). You can send the code to the student.')}}}catch(e){}
+  await new Promise(r=>setTimeout(r,10000))}
+ st('Uploaded, but not live yet. Wait a few more minutes, then tap "Check the pack on my website".')}
+
 const getCodes=()=>{try{return JSON.parse(localStorage.getItem('utme_codes')||'[]')}catch(e){return[]}};
 const setCodes=a=>{localStorage.setItem('utme_codes',JSON.stringify(a));renderCodes()};
 const CH='ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 function newCodeStr(){let t='';crypto.getRandomValues(new Uint8Array(10)).forEach((x,i)=>{t+=CH[x%CH.length];if(i===4)t+='-'});return t}
 function genCode(){let n=$('cdName').value.trim(),d=Math.max(1,parseInt($('cdDays').value)||30);if(!n)return alert('Enter the student\'s name or phone.');
  let c=newCodeStr(),L=getCodes();L.unshift({c,n,e:Date.now()+d*864e5,t:Date.now()});setCodes(L);$('cdName').value='';
- alert('Code for '+n+': '+c+'\nValid for '+d+' days.\nExport and upload the pack so it works.')}
+ alert('Code for '+n+': '+c+'\nValid for '+d+' days.\n'+(ghAuto()?'It is being published to your website now. Watch the status under Publish to GitHub.':'Export and upload the pack so it works.'));autoPub()}
 function renderCodes(){let q=($('cdSearch').value||'').toLowerCase(),L=getCodes(),now=Date.now(),act=L.filter(x=>x.e>now).length,F=L.filter(x=>!q||x.n.toLowerCase().includes(q)||x.c.toLowerCase().includes(q));
  $('cdList').innerHTML=`<p style="font-size:13px">${L.length} code(s), ${act} active${F.length>30?' - showing first 30, use search':''}</p>`+F.slice(0,30).map(x=>`<div style="border:1px solid #ddd;padding:8px;border-radius:10px;margin:6px 0"><b>${esc(x.n)}</b> - <span style="font-family:monospace;font-size:16px">${x.c}</span><br><span style="font-size:12px;color:${x.e>now?'#0a7a4d':'#b42318'}">${x.e>now?'Active until ':'Expired '}${new Date(x.e).toLocaleString()}</span><div class="flex" style="margin-top:6px"><button class="btn-green" style="width:auto;font-size:13px" onclick="shareCode('${x.c}')">WhatsApp</button><button class="btn-gray" style="font-size:13px" onclick="navigator.clipboard&&navigator.clipboard.writeText('${x.c}');alert('Copied')">Copy</button><button class="btn-blue" style="font-size:13px" onclick="renewCode('${x.c}')">Renew +30d</button><button class="btn-red" style="font-size:13px" onclick="revokeCode('${x.c}')">Revoke</button></div></div>`).join('')}
 function shareCode(c){let x=getCodes().find(y=>y.c===c);if(!x)return;let link=/^https?:/.test(location.protocol)?location.href.split(/[?#]/)[0]:'';
  window.open('https://wa.me/?text='+encodeURIComponent('Hello '+x.n+', payment received. Your Excellent Tutor CBT access code is: '+c+'\nValid until '+new Date(x.e).toLocaleString()+'.'+(link?'\nOpen: '+link:'')),'_blank')}
-function renewCode(c){let L=getCodes(),x=L.find(y=>y.c===c);if(!x)return;x.e=Math.max(x.e,Date.now())+30*864e5;setCodes(L);alert('Renewed until '+new Date(x.e).toLocaleString()+'. Export and upload the pack; the student keeps the same code.')}
-function revokeCode(c){if(!confirm('Revoke this code? The student loses access after you upload the next pack.'))return;setCodes(getCodes().filter(y=>y.c!==c))}
+function renewCode(c){let L=getCodes(),x=L.find(y=>y.c===c);if(!x)return;x.e=Math.max(x.e,Date.now())+30*864e5;setCodes(L);alert('Renewed until '+new Date(x.e).toLocaleString()+'. '+(ghAuto()?'Publishing now.':'Export and upload the pack.')+' The student keeps the same code.');autoPub()}
+function revokeCode(c){if(!confirm('Revoke this code? The student loses access after you upload the next pack.'))return;setCodes(getCodes().filter(y=>y.c!==c));autoPub()}
 setInterval(()=>{try{renderSync()}catch(e){}},60000);
 
 /* ---------- licence check: server time, grace period, clock-tamper detection ---------- */
