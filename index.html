@@ -79,6 +79,7 @@ textarea{min-height:200px}button{padding:12px 16px;border:0;border-radius:10px;c
 <h3>Student access</h3>
 <button class="btn-blue" style="width:100%" onclick="exportPack()">Export Student Pack (encrypted .utme)</button>
 <button class="btn-gray" style="width:100%;margin-top:8px" onclick="exportDemo()">Export Free Demo (5 per subject, public)</button>
+<button class="btn-blue" style="width:100%;margin-top:8px" onclick="checkSitePack()">🔍 Check the pack on my website</button>
 <label style="display:flex;gap:8px;align-items:center;margin-top:8px"><input type="checkbox" id="revChk" style="width:auto" onchange="localStorage.setItem('utme_rev',this.checked?'1':'0')"> Let students review answers after exam</label>
 <h3>Manage questions (selected subject)</h3><input id="mgSearch" placeholder="Search question text..." oninput="renderManage()"><div id="mgList"></div><div id="editor" class="hidden"></div>
 <button class="btn-gray" style="width:100%;margin-top:8px" onclick="show('home')">Back Home</button>
@@ -540,6 +541,17 @@ function ask(title,ph){return new Promise(res=>{let d=document.createElement('di
  d.innerHTML='<div style="background:#fff;border-radius:14px;padding:16px;width:100%;max-width:380px"><b>'+esc(title)+'</b><input id="askIn" placeholder="'+esc(ph||'')+'" autocomplete="off"><div class="flex"><button class="btn-green" style="flex:1" id="askOk">OK</button><button class="btn-gray" style="flex:1" id="askNo">Cancel</button></div></div>';
  document.body.appendChild(d);let i=d.querySelector('#askIn');setTimeout(()=>i.focus(),50);
  const done=v=>{d.remove();res(v)};d.querySelector('#askOk').onclick=()=>done(i.value.trim()||null);d.querySelector('#askNo').onclick=()=>done(null);i.onkeydown=e=>{if(e.key==='Enter')done(i.value.trim()||null)}})}
+
+async function checkSitePack(){if(!isAdmin)return;
+ if(!/^https?:/.test(location.protocol))return alert('Open the app from your website link (not a downloaded file) to check the pack on the site.');
+ let r;try{r=await fetch(new URL('exam-pack.utme',location.href).href+'?t='+Date.now(),{cache:'no-store'})}catch(e){return alert('Could not reach the site. Check your internet.')}
+ if(!r.ok)return alert('No exam-pack.utme was found on the site (error '+r.status+'). Upload it to GitHub, next to index.html.');
+ let o;try{o=await r.json()}catch(e){return alert('The file on the site is damaged. Export the Student Pack again and upload it.')}
+ let lm=r.headers.get('Last-Modified');
+ if(o.v!==2)return alert('The pack on the site is an OLD type (version '+o.v+'), made before access codes. Tap Export Student Pack and upload the new file.');
+ let L=getCodes().filter(x=>x.e>Date.now()),miss=[];
+ for(const x of L){let id=toHex((await sha('id|'+normCode(x.c))).slice(0,8));if(!(o.slots&&o.slots[id]))miss.push(x.n+' ('+x.c+')')}
+ alert('Pack on your site: '+Object.keys(o.slots||{}).length+' access code(s)'+(lm?', uploaded '+new Date(lm).toLocaleString():'')+'.\nYour active codes here: '+L.length+'.\n'+(miss.length?'\nNOT in the pack ('+miss.length+'):\n'+miss.slice(0,10).join('\n')+'\n\nTap Export Student Pack again, then upload the new exam-pack.utme.':'\nAll your active codes are in the pack. ✅'))}
 
 /* ---------- calculator (degrees, no eval) ---------- */
 const D=Math.PI/180,F={sin:x=>Math.sin(x*D),cos:x=>Math.cos(x*D),tan:x=>Math.tan(x*D),asin:x=>Math.asin(x)/D,acos:x=>Math.acos(x)/D,atan:x=>Math.atan(x)/D,log:Math.log10,ln:Math.log,sqrt:Math.sqrt,PI:Math.PI};
