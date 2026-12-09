@@ -402,7 +402,20 @@ $('packInp').addEventListener('change',async e=>{let f=e.target.files[0];e.targe
  catch(x){alert('That is not a valid exam pack.')}});
 
 /* ---------- auto-update from a hosted pack link (student devices only) ---------- */
-async function fetchPack(u,pw){let r=await fetch(u+(u.includes('?')?'&':'?')+'t='+Date.now(),{cache:'no-store'});window._srv=Date.parse(r.headers.get('Date')||'')||0;let o=await r.json();return decryptPack(o,pw)}
+async function fetchPack(u,pw){let r;
+ try{r=await fetch(u+(u.includes('?')?'&':'?')+'t='+Date.now(),{cache:'no-store'})}catch(e){throw new Error('net')}
+ if(!r.ok)throw new Error('http'+r.status);
+ window._srv=Date.parse(r.headers.get('Date')||'')||0;
+ let o;try{o=await r.json()}catch(e){throw new Error('badfile')}
+ if(!(window.crypto&&crypto.subtle))throw new Error('nocrypto');
+ return decryptPack(o,pw)}
+function packErr(e){let m=(e&&e.message)||'';
+ if(m==='net')return 'Could not reach the site. Check your internet and try again.';
+ if(m==='http404')return 'The exam pack was not found on the site. Your tutor must upload exam-pack.utme to GitHub.';
+ if(/^http/.test(m))return 'The site returned an error ('+m.slice(4)+'). Try again in a few minutes.';
+ if(m==='badfile')return 'The exam pack file is damaged. Ask your tutor to export and upload it again.';
+ if(m==='nocrypto')return 'This app viewer cannot unlock the pack. Open the link in Chrome instead.';
+ return 'This code is not in the exam pack. Check the code, or ask your tutor to export and upload the pack again after creating your code.'}
 function syncPack(b){localStorage.setItem('utme_exp',b._exp||'');localStorage.setItem('utme_last',JSON.stringify({srv:window._srv||Date.now(),dev:Date.now()}));window._srv=0;delMany(Object.values(bank).flat());bank={};
  for(let sj in b){if(!Array.isArray(b[sj]))continue;if(!subjects.includes(sj))subjects.push(sj);
   bank[sj]=b[sj].filter(valid).map(q=>({...q,id:q.id||uid()}));if(q0(bank[sj]))putMany(sj,bank[sj])}
@@ -410,7 +423,7 @@ function syncPack(b){localStorage.setItem('utme_exp',b._exp||'');localStorage.se
 const q0=a=>a.length>0;
 async function connectPack(){if(localStorage.getItem('utme_adm'))return alert('This is your admin phone, so student connection is switched off here to protect your question bank. Test it on another phone, or in a private browser tab.');let u=/^https?:/.test(location.protocol)?new URL('exam-pack.utme',location.href).href:(await ask('Paste the pack link your tutor gave you','https://...')||'').trim();if(!u)return;let c=await ask('Enter your access code');if(!c)return;
  try{syncPack(await fetchPack(u,c));localStorage.setItem('utme_link',JSON.stringify({u,c}));alert('Connected. Questions update automatically whenever you open the app with internet.')}
- catch(e){alert('Could not connect. Check the link, the code and your internet.')}}
+ catch(e){alert(packErr(e))}}
 async function autoSync(){if(localStorage.getItem('utme_adm')||!navigator.onLine)return false;
  try{let l=JSON.parse(localStorage.getItem('utme_link')||'null');if(!l)return false;syncPack(await fetchPack(l.u,l.c));localStorage.setItem('utme_lastsync',Date.now());$('offState').innerHTML='🔄 Questions updated from your tutor.';return true}catch(e){if(e&&e.message==='code')lockDevice();return false}}
 async function manualSync(){if(!localStorage.getItem('utme_link'))return alert('Connect to your tutor\'s pack link first.');
@@ -431,7 +444,7 @@ async function discoverPack(){
   let seen=false;try{seen=sessionStorage.getItem('utme_asked')}catch(e){}if(seen)return false;try{sessionStorage.setItem('utme_asked','1')}catch(e){}let c=await ask('Welcome! Enter your access code to load your questions. Tap Cancel to try the free demo.');if(!c)return false;
   syncPack(await fetchPack(u,c));localStorage.setItem('utme_link',JSON.stringify({u,c}));localStorage.setItem('utme_lastsync',Date.now());
   alert('Questions loaded. They update automatically whenever you open the app with internet.');return true}
- catch(e){alert('Wrong class code or no connection. Tap "Connect" to try again.');return false}}
+ catch(e){alert(packErr(e));return false}}
 
 /* ---------- payment info + monthly access ---------- */
 const payDef={price:'₦2,000 per month',bank:'',name:'',no:'',wa:'2348148587555'};
@@ -449,7 +462,7 @@ async function newCode(){if(localStorage.getItem('utme_adm'))return alert('This 
  if(!l)return alert('Tap "Connect" first.');if(!navigator.onLine)return alert('Turn on internet first.');
  let c=await ask('Enter the new access code from WhatsApp');if(!c)return;
  try{syncPack(await fetchPack(l.u,c));localStorage.setItem('utme_link',JSON.stringify({u:l.u,c}));localStorage.setItem('utme_lastsync',Date.now());renderSync();alert('Access renewed.')}
- catch(e){alert('Wrong code or no connection.')}}
+ catch(e){alert(packErr(e))}}
 
 /* ---------- per-student access codes (pack v2: one data key, one slot per code) ---------- */
 const sha=async t=>new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(t)));
