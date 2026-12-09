@@ -408,7 +408,7 @@ function syncPack(b){localStorage.setItem('utme_exp',b._exp||'');localStorage.se
   bank[sj]=b[sj].filter(valid).map(q=>({...q,id:q.id||uid()}));if(q0(bank[sj]))putMany(sj,bank[sj])}
  saveSubjects();renderSubjects()}
 const q0=a=>a.length>0;
-async function connectPack(){let u=(await ask('Paste the pack link your tutor gave you','https://...')||'').trim();if(!u)return;let c=await ask('Enter your access code');if(!c)return;
+async function connectPack(){if(localStorage.getItem('utme_adm'))return alert('This is your admin phone, so student connection is switched off here to protect your question bank. Test it on another phone, or in a private browser tab.');let u=/^https?:/.test(location.protocol)?new URL('exam-pack.utme',location.href).href:(await ask('Paste the pack link your tutor gave you','https://...')||'').trim();if(!u)return;let c=await ask('Enter your access code');if(!c)return;
  try{syncPack(await fetchPack(u,c));localStorage.setItem('utme_link',JSON.stringify({u,c}));alert('Connected. Questions update automatically whenever you open the app with internet.')}
  catch(e){alert('Could not connect. Check the link, the code and your internet.')}}
 async function autoSync(){if(localStorage.getItem('utme_adm')||!navigator.onLine)return false;
@@ -445,7 +445,7 @@ async function loadPayCfg(){if(!/^https?:/.test(location.protocol)||localStorage
 function renderPay(){let p=getPay(),nm=$('stuName').value.trim()||'a student',wa=String(p.wa).replace(/\D/g,''),no=String(p.no).replace(/\D/g,'');
  let msg=encodeURIComponent(`Hello, I have paid ${p.price} for Excellent Tutor CBT. My name is ${nm}. My payment screenshot is attached. Please send my access code.`);
  $('payBody').innerHTML=no?`<p style="font-size:18px"><b>${esc(p.price)}</b></p><p>Bank: <b>${esc(p.bank)}</b><br>Account name: <b>${esc(p.name)}</b><br>Account number: <b style="font-size:20px">${esc(p.no)}</b></p><ol style="padding-left:18px"><li>Transfer the amount to the account above.</li><li>Take a screenshot of your payment.</li><li>Send the screenshot on WhatsApp. You will receive your access code.</li><li>Come back here and tap "Connect" (first time) or "Enter new monthly code".</li></ol>${wa?`<a href="https://wa.me/${wa}?text=${msg}" target="_blank" rel="noopener" style="display:block;text-align:center;padding:12px;border-radius:10px;background:#0a7a4d;color:#fff;font-weight:700;text-decoration:none">Send screenshot on WhatsApp</a>`:''}<button class="btn-gray" style="width:100%;margin-top:8px" onclick="navigator.clipboard&&navigator.clipboard.writeText('${no}');alert('Account number copied')">Copy account number</button>`:'<p>Payment details have not been set yet. Ask your tutor.</p>'}
-async function newCode(){let l=null;try{l=JSON.parse(localStorage.getItem('utme_link')||'null')}catch(e){}
+async function newCode(){if(localStorage.getItem('utme_adm'))return alert('This is your admin phone, so student connection is switched off here to protect your question bank. Test it on another phone, or in a private browser tab.');let l=null;try{l=JSON.parse(localStorage.getItem('utme_link')||'null')}catch(e){}
  if(!l)return alert('Tap "Connect" first.');if(!navigator.onLine)return alert('Turn on internet first.');
  let c=await ask('Enter the new access code from WhatsApp');if(!c)return;
  try{syncPack(await fetchPack(l.u,c));localStorage.setItem('utme_link',JSON.stringify({u:l.u,c}));localStorage.setItem('utme_lastsync',Date.now());renderSync();alert('Access renewed.')}
