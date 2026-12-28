@@ -26,14 +26,48 @@ textarea{min-height:200px}button{padding:12px 16px;border:0;border-radius:10px;c
 .banner{background:linear-gradient(135deg,#1a3a5f,#0a7a4d);color:#fff;padding:14px;border-radius:12px;text-align:center;margin-bottom:12px}
 .opt.ok{background:#e3f6ec;border-color:#0a7a4d}.opt.bad{background:#fdeaea;border-color:#b42318}.fb{border-radius:10px;padding:10px;margin:8px 0;font-size:14px}
 .warn{background:#fff1f0;color:#b42318;padding:8px;border-radius:8px;font-size:13px;margin:6px 0}
+
+/* Front page design */
+body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;background:#eaf1ee;background-image:radial-gradient(#0a7a4d24 1.5px,transparent 1.5px);background-size:24px 24px}
+header{background:#0e2442;box-shadow:0 2px 12px #0e244240}
+body:has(#home:not(.hidden)) #timer{visibility:hidden}
+#home{max-width:640px;margin:14px auto;padding:0;overflow:hidden;border-radius:24px;box-shadow:0 18px 45px #0e244226}
+@media(max-width:670px){#home{margin:12px}}
+.hero{background:radial-gradient(circle at 90% 0,#14965f 0,transparent 55%),#0e2442;color:#fff;text-align:center;padding:26px 18px 22px;border-bottom:6px solid #f2b632}
+.hero .crest{width:84px;height:84px;margin:0 auto 12px;border-radius:50%;background:#fff;display:flex;align-items:center;justify-content:center;font-size:42px;box-shadow:0 0 0 5px #f2b632,0 10px 24px #0006}
+.hero h1{margin:0;font-size:clamp(28px,8vw,42px);font-weight:900;letter-spacing:-.02em;line-height:1.1}
+.hero p{margin:6px 0 0;color:#d6e4f2;font-size:15px}
+.omr{display:flex;justify-content:center;gap:14px;margin:18px 0}
+.omr span{width:38px;height:38px;border-radius:50%;border:2px solid #ffffffb0;display:flex;align-items:center;justify-content:center;font-weight:800}
+.omr span.fill{background:#f2b632;border-color:#f2b632;color:#0e2442}
+.facts{background:#ffffff17;border-radius:14px;padding:10px;font-size:14px;line-height:1.6}
+.home-body{padding:18px}
+#home label{font-weight:700;font-size:14px;color:#0e2442}
+#home input:not([type=checkbox]),#home select{background:#f5f8fb;border:1.5px solid #d5dfe9;border-radius:12px;padding:13px}
+#home input:focus,#home select:focus{outline:0;border-color:#0a7a4d;background:#fff;box-shadow:0 0 0 4px #0a7a4d25}
+#home button{border-radius:12px;padding:13px 14px;transition:transform .12s,filter .12s}
+#home button:hover{filter:brightness(1.06)}#home button:active{transform:scale(.98)}
+#home button:focus-visible,#home .subj:focus-visible{outline:3px solid #f2b632;outline-offset:2px}
+#home .subj{background:#fff;border:1.5px solid #d5dfe9;border-radius:12px;font-weight:600;color:#0e2442;user-select:none}
+#home .subj.on{background:#0e2442;border-color:#0e2442;color:#fff;box-shadow:inset 0 -3px 0 #f2b632}
+#modeRow .subj{flex:1;text-align:center;min-width:190px}
+#home #startBtn{background:linear-gradient(135deg,#0a7a4d,#0d9660);font-size:18px;padding:17px;box-shadow:0 8px 20px #0a7a4d55}
+.tools{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin-top:18px;padding-top:18px;border-top:2px dashed #d5dfe9}
+#home .tools button{width:100%!important;margin:0!important;font-size:14px}
+#home .tools .btn-gray{background:#f0f4f9;color:#0e2442;border:1.5px solid #d5dfe9}
+#home .tools .btn-green{background:#f2b632;color:#0e2442}
+@media(prefers-reduced-motion:reduce){#home button{transition:none}}
 </style></head><body>
 <div id="boot" style="padding:12px 16px;font:15px Arial;color:#1a3a5f">Loading Excellent Tutor...<span id="bootErr" style="display:block;color:#b42318;margin-top:6px"></span></div>
 <script>window.addEventListener("error",function(e){var b=document.getElementById("bootErr");if(b)b.textContent+="Error: "+e.message+" (line "+e.lineno+") "});</script>
 <header><span style="font-size:24px;cursor:pointer" onclick="goHome()">☰</span><b>Excellent Tutor - UTME CBT</b><button id="exitBtn" class="btn-red hidden" style="padding:6px 12px" onclick="leaveExam()">✕ Exit</button><span id="timer" class="pill">00:00:00</span></header>
 
 <div id="home" class="card">
-<div class="logo-box"><div class="logo-circle">🎓</div><h2 style="margin:0">EXCELLENT TUTOR</h2><p style="margin:2px 0;color:#0a7a4d;font-weight:700">UTME CBT • EXAM CBT</p><p style="margin:0;font-size:13px;color:#666">Offline Practice</p></div>
-<p id="roleTag" style="text-align:center;font-weight:700;margin:4px"></p><div class="banner"><b>💻 UTME Practice</b><br><small>English (60) + 3 subjects (40 each) • 180 Questions • 2 Hours</small></div>
+<div class="hero"><div class="crest">🎓</div><h1>Excellent Tutor</h1><p>UTME CBT practice that works offline</p>
+<div class="omr" aria-hidden="true"><span>A</span><span class="fill">B</span><span>C</span><span>D</span></div>
+<div class="facts"><b>English (60) + 3 subjects (40 each)</b><br>180 questions in 2 hours</div></div>
+<div class="home-body">
+<p id="roleTag" style="text-align:center;font-weight:700;margin:4px"></p>
 <button id="resumeBtn" class="btn-red hidden" style="width:100%;margin-bottom:10px" onclick="resumeExam()">Resume unfinished exam ▶</button>
 <button id="discardBtn" class="btn-gray hidden" style="width:100%;margin-bottom:10px" onclick="discardExam()">Discard unfinished exam</button>
 <label>Full Name</label><input id="stuName" placeholder="e.g. Achugbue Bernadette Chioma">
@@ -44,6 +78,7 @@ textarea{min-height:200px}button{padding:12px 16px;border:0;border-radius:10px;c
 <div class="adm hidden" style="margin-top:10px"><input id="newSubj" placeholder="Add new subject e.g. Commerce / French"><button class="btn-blue" onclick="addSubject()">+ Add Subject</button></div>
 <p id="counts"></p><p id="offState" style="font-size:12px"></p><p id="syncState" class="stu" style="font-size:13px;background:#eef;padding:8px;border-radius:8px"></p><button class="btn-blue stu" style="width:100%;margin-bottom:8px" onclick="manualSync()">🔄 Check for new questions now</button>
 <button class="btn-green" id="startBtn" onclick="startExam()">Start UTME Exam ▶</button>
+<div class="tools">
 <button class="btn-gray stu" style="width:100%;margin-top:8px;border:2px dashed #0a7a4d" onclick="openDemo()">🎁 Try Free Demo (5 questions per subject)</button>
 <button class="btn-gray" style="width:100%;margin-top:8px" id="admBtn" onclick="show('admin')">🔒 Admin Login</button>
 
@@ -54,7 +89,9 @@ textarea{min-height:200px}button{padding:12px 16px;border:0;border-radius:10px;c
 <button class="btn-green" style="width:100%;margin-top:8px" onclick="show('pay')">💳 Pay / Get Access Code</button>
 <button class="btn-gray stu" style="width:100%;margin-top:8px" onclick="newCode()">🔑 Enter new monthly code</button><input type="file" id="packInp" accept=".utme,.json" class="hidden">
 <button class="btn-gray adm hidden" style="width:100%;margin-top:8px" onclick="logout()">Log out of Admin</button>
+</div>
 <p style="font-size:12px;color:#666;text-align:center">© 2026 Excellent Tutor. Independent practice platform, not affiliated with JAMB.</p>
+</div>
 </div>
 
 <div id="admin" class="card hidden">
