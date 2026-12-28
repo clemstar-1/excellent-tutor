@@ -5,6 +5,7 @@
 <script src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <style>
 *{box-sizing:border-box}body{margin:0;font-family:Arial;color:#222;background:#e8eef5;background-image:radial-gradient(#1a3a5f22 1px,transparent 1px);background-size:22px 22px}
 header{background:#1a3a5f;color:#fff;padding:12px;display:flex;justify-content:space-between;align-items:center;position:sticky;top:0;z-index:5}
@@ -261,6 +262,70 @@ function parseDoc(text){
   if(cur&&field){if(field==='q')cur.q+=' '+line;else if(field==='exp')cur.exp+=' '+line;else cur.opts[field]+=' '+line}
   else if(inPass&&!cur)passage+='\n'+line;
  });push();return qs}
+/* ---------- Word upload: pictures, equations, sub/superscripts ---------- */
+let docImgs={};
+const TEXSYM={'%':'\\%','#':'\\#','&':'\\&','$':'\\$','{':'\\{','}':'\\}','~':'\\sim ','\\':'\\backslash '};
+function omml(n){
+ if(n.nodeType!==1)return'';
+ const tag=n.localName,kids=[...n.children],get=k=>kids.find(c=>c.localName===k),x=k=>get(k)?omml(get(k)):'';
+ const prop=(p,k,def)=>{let a=get(p),b=a&&[...a.children].find(c=>c.localName===k);return b?(b.getAttribute('m:val')??def):def};
+ const all=()=>kids.map(omml).join('');
+ const d=c=>({'':'.','{':'\\{','}':'\\}','⟨':'\\langle ','⟩':'\\rangle ','‖':'\\|'}[c]??c);
+ switch(tag){
+  case't':return n.textContent.replace(/[%#&${}~\\]/g,c=>TEXSYM[c]);
+  case'f':return'\\frac{'+x('num')+'}{'+x('den')+'}';
+  case'sSup':return'{'+x('e')+'}^{'+x('sup')+'}';
+  case'sSub':return'{'+x('e')+'}_{'+x('sub')+'}';
+  case'sSubSup':return'{'+x('e')+'}_{'+x('sub')+'}^{'+x('sup')+'}';
+  case'sPre':return'{}_{'+x('sub')+'}^{'+x('sup')+'}{'+x('e')+'}';
+  case'rad':{let g=x('deg');return'\\sqrt'+(g?'['+g+']':'')+'{'+x('e')+'}'}
+  case'd':return'\\left'+d(prop('dPr','begChr','('))+kids.filter(c=>c.localName==='e').map(omml).join(',')+'\\right'+d(prop('dPr','endChr',')'));
+  case'nary':{let c=prop('naryPr','chr','∫'),op={'∑':'\\sum','∏':'\\prod','∫':'\\int','∮':'\\oint'}[c]||c,a=x('sub'),b=x('sup');return op+(a?'_{'+a+'}':'')+(b?'^{'+b+'}':'')+' '+x('e')}
+  case'func':{let f=x('fName').trim();return(/^(sin|cos|tan|log|ln|sec|csc|cot|lim|exp|max|min)$/.test(f)?'\\'+f:f)+' '+x('e')}
+  case'bar':return(prop('barPr','pos','bot')==='top'?'\\overline{':'\\underline{')+x('e')+'}';
+  case'acc':{let c=prop('accPr','chr','\u0302');return({'\u20d7':'\\vec','\u0304':'\\bar','\u0305':'\\bar','\u0307':'\\dot','\u0303':'\\tilde'}[c]||'\\hat')+'{'+x('e')+'}'}
+  case'limLow':return'\\underset{'+x('lim')+'}{'+x('e')+'}';
+  case'limUpp':return'\\overset{'+x('lim')+'}{'+x('e')+'}';
+  case'm':return'\\begin{matrix}'+kids.filter(c=>c.localName==='mr').map(r=>[...r.children].map(omml).join('&')).join('\\\\')+'\\end{matrix}';
+  case'eqArr':return'\\begin{gathered}'+kids.filter(c=>c.localName==='e').map(omml).join('\\\\')+'\\end{gathered}';
+  default:return /Pr$/.test(tag)?'':all()}}
+async function fixEquations(buf){
+ if(!window.JSZip)return{buf,eq:-1};
+ const zip=await JSZip.loadAsync(buf),xml=new DOMParser().parseFromString(await zip.file('word/document.xml').async('string'),'application/xml');
+ const W='http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+ const maths=[...xml.getElementsByTagName('m:oMath')];
+ maths.forEach(m=>{let tex=omml(m).replace(/\s+/g,' ').trim(),r=xml.createElementNS(W,'w:r'),t=xml.createElementNS(W,'w:t');
+  t.setAttribute('xml:space','preserve');t.textContent=tex?'$'+tex+'$':'';r.appendChild(t);m.parentNode.replaceChild(r,m)});
+ [...xml.getElementsByTagName('m:oMathPara')].forEach(p=>{[...p.getElementsByTagName('w:r')].forEach(r=>p.parentNode.insertBefore(r,p));p.remove()});
+ if(!maths.length)return{buf,eq:0};
+ zip.file('word/document.xml',new XMLSerializer().serializeToString(xml));
+ return{buf:await zip.generateAsync({type:'arraybuffer'}),eq:maths.length}}
+function shrink(src){return new Promise(done=>{let im=new Image();
+ im.onload=()=>{let r=Math.min(1,800/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=im.width*r;c.height=im.height*r;let g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);g.drawImage(im,0,0,c.width,c.height);done(c.toDataURL('image/jpeg',.75))};
+ im.onerror=()=>done('');im.src=src})}
+function htmlLines(html){
+ const body=new DOMParser().parseFromString(html,'text/html').body;
+ const small=(s,map,mark)=>[...s].every(c=>c in map)?[...s].map(c=>map[c]).join(''):mark+s;
+ const set=(chars)=>Object.fromEntries([...'0123456789+-()n'].map((c,i)=>[c,[...chars][i]]));
+ const UP=set('⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻⁽⁾ⁿ'),DOWN=set('₀₁₂₃₄₅₆₇₈₉₊₋₍₎ₙ');
+ const walk=n=>{if(n.nodeType===3)return n.textContent;let t=n.nodeName;
+  if(t==='IMG')return'\n'+n.getAttribute('src')+'\n';
+  let s=[...n.childNodes].map(walk).join('');
+  if(t==='SUP')return small(s,UP,'^');if(t==='SUB')return small(s,DOWN,'_');
+  if(t==='BR')return'\n';
+  return /^(P|LI|H[1-6]|TR|TD|TABLE|OL|UL)$/.test(t)?'\n'+s+'\n':s};
+ return walk(body).replace(/\n{2,}/g,'\n').trim()}
+async function readDocx(file){
+ let {buf,eq}=await fixEquations(await file.arrayBuffer()),n=0,lost=0;docImgs={};
+ let res=await mammoth.convertToHtml({arrayBuffer:buf},{convertImage:mammoth.images.imgElement(async image=>{
+  let data=await shrink('data:'+image.contentType+';base64,'+await image.read('base64'));
+  if(!data){lost++;return{src:''}}
+  let key='[[IMG'+(++n)+']]';docImgs[key]=data;return{src:key}})});
+ $('impText').value=htmlLines(res.value);previewQuestions();
+ alert(`Found ${n} picture(s)`+(eq<0?'. Equations need internet the first time, so they were not converted.':` and ${eq} equation(s).`)+(lost?` ${lost} picture(s) are in a format the browser cannot show. Paste them into Word again as PNG or JPG.`:''))}
+function attachImages(list){list.forEach(q=>{
+ const take=s=>String(s||'').replace(/\[\[IMG\d+\]\]/g,k=>{if(!q.img&&docImgs[k])q.img=docImgs[k];return''}).trim();
+ q.q=take(q.q);for(let k in q.opts)q.opts[k]=take(q.opts[k]);q.exp=take(q.exp);q.passage=take(q.passage)});return list}
 function parseCSV(text){
  let rows=[],row=[],c='',q=false;text=text.replace(/^\uFEFF/,'');
  for(let i=0;i<text.length;i++){let ch=text[i];
@@ -279,10 +344,10 @@ function showPreview(){SUBJ=$('impSubj').value;
  let ok=parsed.filter(valid),bad=parsed.map((q,i)=>valid(q)?null:i+1).filter(Boolean);
  let h=`<h3>${parsed.length} found, ${ok.length} valid</h3>`;
  if(bad.length)h+=`<div class="warn">Skipped (missing question, an option, or a valid A-D answer): #${bad.slice(0,20).join(', ')}${bad.length>20?'...':''}</div>`;
- ok.slice(0,5).forEach((q,i)=>{h+=`<div style="border:1px solid #ddd;padding:10px;border-radius:10px;margin:8px 0">${q.passage?`<div class="passage">${esc(q.passage)}</div>`:''}<b>${i+1}. ${rm(q.q)}</b><br>${['A','B','C','D'].map(k=>`${k}. ${rm(q.opts[k])}`).join('<br>')}<br><b>Answer: ${q.ans}</b>${q.exp?`<br><i>${rm(q.exp)}</i>`:''}</div>`});
+ ok.slice(0,5).forEach((q,i)=>{h+=`<div style="border:1px solid #ddd;padding:10px;border-radius:10px;margin:8px 0">${q.passage?`<div class="passage">${esc(q.passage)}</div>`:''}<b>${i+1}. ${rm(q.q)}</b>${img(q)}<br>${['A','B','C','D'].map(k=>`${k}. ${rm(q.opts[k])}`).join('<br>')}<br><b>Answer: ${q.ans}</b>${q.exp?`<br><i>${rm(q.exp)}</i>`:''}</div>`});
  if(ok.length>5)h+=`<p>... and ${ok.length-5} more.</p>`;
  $('preview').innerHTML=h;$('saveBtn').classList.toggle('hidden',!ok.length)}
-function previewQuestions(){let t=$('impText').value;if(!t.trim())return alert('Paste questions first');parsed=parseDoc(t);showPreview()}
+function previewQuestions(){let t=$('impText').value;if(!t.trim())return alert('Paste questions first');parsed=attachImages(parseDoc(t));showPreview()}
 function previewCSV(){let t=$('impText').value;if(!t.trim())return alert('Paste CSV first');parsed=parseCSV(t);showPreview()}
 function addUnique(s,list){bank[s]=bank[s]||[];let seen=new Set(bank[s].map(qkey)),add=[];
  list.forEach(q=>{if(!valid(q))return;let k=qkey(q);if(seen.has(k))return;seen.add(k);q={...q,id:uid()};if(q.img&&!/^data:image\//.test(q.img))delete q.img;bank[s].push(q);add.push(q)});putMany(s,add);return add.length}
@@ -297,7 +362,7 @@ $('fileInp').addEventListener('change',async e=>{
  try{
   if(n.endsWith('.doc'))return alert('Old .doc is not supported. Open it in Word and Save As .docx.');
   if(n.endsWith('.docx')){if(!window.mammoth)return alert('DOCX reader not loaded (needs internet once). Paste the text instead.');
-   $('impText').value=(await mammoth.extractRawText({arrayBuffer:await f.arrayBuffer()})).value;previewQuestions()}
+   await readDocx(f)}
   else if(n.endsWith('.json')){let o=JSON.parse(await f.text()),t=0;
    for(let s in o){if(!Array.isArray(o[s]))continue;if(!subjects.includes(s))subjects.push(s);t+=addUnique(s,o[s])}
    try{localStorage.setItem('utme_subjects',JSON.stringify(subjects.filter(s=>!BASE.includes(s))))}catch(x){}
